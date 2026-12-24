@@ -1,0 +1,60 @@
+# Reproducibility specification
+
+## Levels
+
+| Level | Meaning | How Masu shows it |
+|---|---|---|
+| 1 Content | the same input text, assets and settings were used | `content_sha256`, source and asset hashes |
+| 2 Layout | the same pagination | page count; `verify --rebuild` reports it separately when bytes differ |
+| 3 Binary | identical PDF bytes | SHA-256 of the output |
+
+**Guarantee:** level 3 for the same Masu version, sources, assets, fonts,
+theme, settings and `SOURCE_DATE_EPOCH`, in the environments listed as measured
+below. Nothing is promised across Masu versions.
+
+## What is fixed
+
+- Typst, typst-pdf, comrak, hayagriva and typst-assets are pinned to exact
+  versions; `Cargo.lock` pins everything else.
+- Fonts are embedded; system fonts are never read. Extra fonts are hashed.
+- No current time, user name, host name or absolute path goes into the PDF or
+  the manifest. The creation date comes from `date` or `SOURCE_DATE_EPOCH`, or
+  is omitted. Time zone and locale are not consulted.
+- CRLF and a leading BOM in Markdown are normalised.
+- No network.
+
+## Manifest
+
+`<output>.manifest.json` records: schema, Masu and renderer versions,
+platform (OS, architecture, target, profile), build inputs (source, config, font
+directories, overrides, resolved settings), project root relative to the
+manifest, hashes of sources, assets, fonts and theme, `content_sha256`, the
+output's hash, size and page count, and the reproducibility settings.
+`masu verify` checks all of it; `--rebuild` also compiles again. Platform
+differences alone do not fail verification.
+
+## Measurements
+
+Masu 0.1.0, 2026-12-25. Each document was built three times and checked
+with `verify --rebuild` (`scripts/reproducibility.sh`).
+
+| Document | SHA-256 |
+|---|---|
+| `examples/features` (academic) | `724ac6eff293c64ad7ea75da8d0df8e7758095f6b02307efe94be733fe0eeb8a` |
+| `examples/japanese` (academic) | `036140c4798c76a00073d9d661884efd683a8bd9930fa6b04eb168f3a77cf791` |
+| `examples/specification` (specification) | `b4639be55ac180ca57fc1940d9b78a286efd5acfdb4d53d3c203f4c284c59f3b` |
+
+All three hashes were identical in every environment below.
+
+| Environment | How it ran |
+|---|---|
+| macOS arm64 (macOS 15) | native |
+| macOS arm64, network denied with `sandbox-exec` | native |
+| macOS x86-64 | under Rosetta 2, not on Intel hardware |
+| Linux arm64, Alpine 3.22 | container on an arm64 Mac, no network, non-root |
+| Linux x86-64, Alpine 3.22 | emulated container, no network, non-root |
+
+**Not measured:** Windows (the executables were cross-compiled and have never
+been run), x86-64 hardware, glibc-based distributions beyond the package checks,
+hosted AI sandboxes, and GitHub Actions. The CI workflow is written to compare
+all six targets natively but has not run.
