@@ -8,4 +8,6 @@ Python and JavaScript APIs, MCP server and Agent Skill.
 
 The built-in themes share a set of design tokens and adapt to the document:
 contents only for long documents, page numbers only past one page, Japanese
-typography for Japanese text.
+typography for Japanese text. The last page of a multi-column document is
+balanced, lead-in paragraphs stay with what they introduce, numeric table columns
+align, and alerts are weighted by severity.

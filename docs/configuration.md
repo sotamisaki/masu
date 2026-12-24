@@ -52,6 +52,7 @@ the APIs' `settings`. `[document]` accepts the document group only.
 | `landscape` | boolean |
 | `margin` | one to four lengths, CSS order: `"20mm 18mm"` |
 | `columns` | 1–3 |
+| `balance_columns` | boolean, default `true`: even out the columns of the last page |
 | `font`, `cjk_font`, `mono_font` | family name of a bundled or `font_dirs` font |
 | `font_size` | length, e.g. `10.5pt` |
 | `line_spacing` | length, e.g. `0.7em` |

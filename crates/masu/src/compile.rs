@@ -202,6 +202,44 @@ fn bib_keys(path: &Path, data: &[u8]) -> Result<BTreeSet<String>> {
 }
 
 /// Characters no loaded font can draw would silently vanish; refuse instead.
+type Typeset = typst::diag::Warned<typst::diag::SourceResult<typst_layout::PagedDocument>>;
+
+/// Compile, then balance the columns of the last page: a full-width spacer at
+/// its foot is made as tall as it can be without adding a page. The search
+/// works in whole points, so it is as deterministic as typesetting itself.
+fn typeset(
+    mut files: BTreeMap<String, Bytes>,
+    fonts: Vec<typst::text::Font>,
+    timestamp: Option<Datetime>,
+    config: &str,
+    balance: bool,
+) -> Typeset {
+    let mut run = |spacer: u32| {
+        let config = format!("{config}#let balance = {spacer}pt\n");
+        files.insert("/config.typ".into(), Bytes::from_string(config));
+        let world = MemoryWorld::new(files.clone(), fonts.clone(), timestamp);
+        typst::compile::<typst_layout::PagedDocument>(&world)
+    };
+    let mut best = run(0);
+    let Ok(document) = &best.output else { return best };
+    let pages = document.pages().len();
+    let Some(last) = document.pages().last() else { return best };
+    if !balance || pages > MAX_PAGES {
+        return best;
+    }
+    let (mut low, mut high) = (0_u32, last.frame.height().to_pt() as u32);
+    while low + 1 < high {
+        let middle = u32::midpoint(low, high);
+        let attempt = run(middle);
+        if attempt.output.as_ref().is_ok_and(|d| d.pages().len() == pages) {
+            (low, best) = (middle, attempt);
+        } else {
+            high = middle;
+        }
+    }
+    best
+}
+
 fn check_glyphs(texts: &[&str], files: &[fonts::FontFile]) -> Result<()> {
     let mut chars: BTreeSet<char> = texts.iter().flat_map(|t| t.chars()).collect();
     chars.retain(|c| {
@@ -498,7 +536,8 @@ fn compile_inner(request: &Request) -> Result<Output> {
         warnings.push(Diagnostic::warning("invalid-doi", format!("`{d}` does not look like a DOI")));
     }
 
-    let mut emitter = Emitter { assets: &document.assets, number_equations, bibliography: None };
+    let mut emitter =
+        Emitter { assets: &document.assets, number_equations, multicolumn: columns > 1, bibliography: None };
     let abstract_content = match &abstract_parsed {
         Some(a) => {
             let mut out = String::from("[\n");
@@ -569,8 +608,8 @@ fn compile_inner(request: &Request) -> Result<Output> {
         None => None,
     };
     let fonts_list = font_files.iter().flat_map(|f| f.fonts.clone()).collect();
-    let world = MemoryWorld::new(files, fonts_list, timestamp);
-    let result = typst::compile::<typst_layout::PagedDocument>(&world);
+    let balance = columns > 1 && s.balance_columns.unwrap_or(true);
+    let result = typeset(files, fonts_list, timestamp, &config_typ, balance);
     let typeset_error = |list: &[typst::diag::SourceDiagnostic]| Error {
         kind: ErrorKind::Document,
         diagnostics: list.iter().map(|d| Diagnostic::error("typesetting", typst_message(d))).collect(),

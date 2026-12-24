@@ -95,6 +95,9 @@ pub struct Settings {
     pub margin: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub columns: Option<u8>,
+    /// Even out the columns of the last page (default on).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub balance_columns: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -43,9 +43,78 @@ fn edge(i: Option<&Inline>, last: bool) -> Option<char> {
     }
 }
 
+/// The plain text of inline content, as far as it matters for layout decisions.
+fn plain(list: &[Inline], out: &mut String) {
+    for i in list {
+        match i {
+            Inline::Text(s) | Inline::Code(s) => out.push_str(s),
+            Inline::Emph(c) | Inline::Strong(c) | Inline::Strike(c) | Inline::Link { content: c, .. } => {
+                plain(c, out);
+            }
+            Inline::SoftBreak | Inline::HardBreak => out.push(' '),
+            Inline::Math { .. } | Inline::Ref { .. } | Inline::Cite { .. } | Inline::Image { .. } => {
+                out.push('\u{fffc}');
+            }
+            Inline::Footnote(_) => {}
+        }
+    }
+}
+
+/// A paragraph that announces what follows: it ends with a colon before a list,
+/// quotation, listing or table, or it runs into a displayed equation.
+fn leads_in(paragraph: &[Inline], next: Option<&Block>) -> bool {
+    let mut text = String::new();
+    plain(paragraph, &mut text);
+    // A long paragraph is not held: keeping it whole would leave a gap.
+    if text.chars().count() > 400 {
+        return false;
+    }
+    match next {
+        Some(Block::Equation { .. }) => true,
+        Some(Block::List { .. } | Block::Code { .. } | Block::Quote(_) | Block::Table { .. }) => {
+            text.trim_end().ends_with([':', '\u{ff1a}'])
+        }
+        _ => false,
+    }
+}
+
+/// `Some(decimal places)` when the text is a number, such as `-1,200.50` or `98%`.
+fn number(text: &str) -> Option<usize> {
+    let t = text.trim();
+    let t = t.strip_prefix(['+', '-', '\u{2212}', '\u{b1}']).unwrap_or(t);
+    let t = t.strip_suffix('%').unwrap_or(t);
+    let (whole, fraction) = t.split_once('.').map_or((t, None), |(w, f)| (w, Some(f)));
+    if !whole.starts_with(|c: char| c.is_ascii_digit())
+        || !whole.chars().all(|c| c.is_ascii_digit() || c == ',')
+    {
+        return None;
+    }
+    match fraction {
+        None => Some(0),
+        Some(f) if !f.is_empty() && f.chars().all(|c| c.is_ascii_digit()) => Some(f.len()),
+        Some(_) => None,
+    }
+}
+
+/// For a column of numbers, the most decimal places any of them has.
+fn numeric_column(rows: &[Vec<Vec<Inline>>], column: usize) -> Option<usize> {
+    let mut places = None;
+    for row in rows {
+        let mut text = String::new();
+        plain(row.get(column)?, &mut text);
+        if matches!(text.trim(), "" | "-" | "\u{2013}" | "\u{2014}") {
+            continue;
+        }
+        places = places.max(Some(number(&text)?));
+    }
+    places
+}
+
 pub struct Emitter<'a> {
     pub assets: &'a [Asset],
     pub number_equations: bool,
+    /// More than one column: wide tables span them all.
+    pub multicolumn: bool,
     /// Where the bibliography goes, already rendered; consumed once.
     pub bibliography: Option<String>,
 }
@@ -146,8 +215,19 @@ impl Emitter<'_> {
     }
 
     pub fn blocks(&mut self, blocks: &[Block], out: &mut String) {
-        for block in blocks {
-            self.block(block, out);
+        for (n, block) in blocks.iter().enumerate() {
+            match block {
+                Block::Paragraph(i) if leads_in(i, blocks.get(n + 1)) => {
+                    // Keeps the indent and the space above that it would have had.
+                    let before = n.checked_sub(1).map(|p| &blocks[p]);
+                    let indented = matches!(before, Some(Block::Paragraph(_)));
+                    let heading = matches!(before, Some(Block::Heading { .. }));
+                    let _ = write!(out, "#lead-in(indented: {indented}, after-heading: {heading})[");
+                    self.inlines(i, out);
+                    out.push_str("]\n");
+                }
+                _ => self.block(block, out),
+            }
             out.push('\n');
         }
     }
@@ -208,31 +288,50 @@ impl Emitter<'_> {
                 let body = self.block_content(blocks);
                 let _ = writeln!(out, "#quote(block: true){body}");
             }
-            Block::Alert { title, blocks } => {
+            Block::Alert { kind, title, blocks } => {
                 let body = self.block_content(blocks);
-                let _ = writeln!(out, "#admonition({}){body}", string(title));
+                let _ = writeln!(out, "#admonition(kind: {}, {}){body}", string(kind), string(title));
             }
             Block::Table { aligns, header, rows, caption, label } => {
-                let aligns: Vec<&str> = aligns
+                // Alignment the author did not give follows the data: numbers
+                // line up on the right, on their decimal point.
+                let columns: Vec<(&str, Option<usize>)> = aligns
                     .iter()
-                    .map(|a| match a {
-                        Align::Auto | Align::Left => "left",
-                        Align::Center => "center",
-                        Align::Right => "right",
+                    .enumerate()
+                    .map(|(n, a)| {
+                        let numeric = numeric_column(rows, n);
+                        match a {
+                            Align::Auto if numeric.is_some() => ("right", numeric),
+                            Align::Auto | Align::Left => ("left", None),
+                            Align::Center => ("center", None),
+                            Align::Right => ("right", numeric),
+                        }
                     })
                     .collect();
+                let names: Vec<&str> = columns.iter().map(|c| c.0).collect();
                 let mut table = format!(
                     "data-table(columns: {}, align: ({},), header: (",
                     aligns.len(),
-                    aligns.join(", ")
+                    names.join(", ")
                 );
                 for cell in header {
                     let _ = write!(table, "{},", self.content(cell));
                 }
                 table.push_str("), ");
                 for row in rows {
-                    for cell in row {
-                        let _ = write!(table, "{},", self.content(cell));
+                    for (cell, (_, places)) in row.iter().zip(&columns) {
+                        let mut content = self.content(cell);
+                        let mut text = String::new();
+                        plain(cell, &mut text);
+                        if let (Some(places), Some(own)) = (places, number(&text))
+                            && own < *places
+                        {
+                            // Invisible digits stand in for the missing decimals.
+                            let point = if own == 0 { "." } else { "" };
+                            let pad = format!("{point}{}", "0".repeat(places - own));
+                            content.insert_str(content.len() - 1, &format!("#hide[#{};];", string(&pad)));
+                        }
+                        let _ = write!(table, "{content},");
                     }
                 }
                 table.push(')');
@@ -241,7 +340,12 @@ impl Emitter<'_> {
                 } else {
                     let caption =
                         caption.as_ref().map_or(String::new(), |c| format!(", caption: {}", self.content(c)));
-                    let _ = write!(out, "#figure(kind: table{caption}, {table})");
+                    let span = if self.multicolumn && aligns.len() >= 5 && rows.len() <= 25 {
+                        ", placement: auto, scope: \"parent\""
+                    } else {
+                        ""
+                    };
+                    let _ = write!(out, "#figure(kind: table{span}{caption}, {table})");
                     if let Some(l) = label {
                         let _ = write!(out, " #label({})", string(l));
                     }
@@ -295,7 +399,8 @@ mod tests {
     fn emit(a: &str, b: &str) -> String {
         let mut out = String::new();
         let list = [Inline::Text(a.into()), Inline::SoftBreak, Inline::Text(b.into())];
-        Emitter { assets: &[], number_equations: true, bibliography: None }.inlines(&list, &mut out);
+        Emitter { assets: &[], number_equations: true, multicolumn: false, bibliography: None }
+            .inlines(&list, &mut out);
         out
     }
 
@@ -304,6 +409,38 @@ mod tests {
         assert_eq!(emit("日本", "語"), "#\"日本\";#\"語\";");
         assert_eq!(emit("end", "start"), "#\"end\";#\" \";#\"start\";");
         assert_eq!(emit("日本", "English"), "#\"日本\";#\" \";#\"English\";");
+    }
+
+    #[test]
+    fn numbers_are_recognised_for_alignment() {
+        assert_eq!(number("1,200"), Some(0));
+        assert_eq!(number("\u{2212}3.50%"), Some(2));
+        for text in ["", "v1.2", "1.2.3", "2026-01-15", "3 ms", ",5"] {
+            assert_eq!(number(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn layout_follows_the_meaning_of_blocks() {
+        let text = |t: &str| vec![Inline::Text(t.into())];
+        let blocks = [
+            Block::Paragraph(text("Steps:")),
+            Block::Code { lang: None, text: "x".into() },
+            Block::Table {
+                aligns: vec![Align::Auto, Align::Auto, Align::Left],
+                header: vec![text("a"), text("b"), text("c")],
+                rows: vec![vec![text("x"), text("1.25"), text("2")], vec![text("y"), text("3"), text("4")]],
+                caption: None,
+                label: None,
+            },
+        ];
+        let mut out = String::new();
+        Emitter { assets: &[], number_equations: true, multicolumn: false, bibliography: None }
+            .blocks(&blocks, &mut out);
+        assert!(out.starts_with("#lead-in(indented: false, after-heading: false)["), "{out}");
+        // Numbers align right only where the author chose nothing.
+        assert!(out.contains("align: (left, right, left,)"), "{out}");
+        assert!(out.contains("[#\"3\";#hide[#\".00\";];]"), "{out}");
     }
 
     #[test]

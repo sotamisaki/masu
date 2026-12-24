@@ -60,6 +60,8 @@ pub enum Block {
     },
     Quote(Vec<Block>),
     Alert {
+        /// `note`, `tip`, `important`, `warning` or `caution`.
+        kind: String,
         title: String,
         blocks: Vec<Block>,
     },

@@ -1,7 +1,7 @@
 // Shared layout for the built-in themes. `/config.typ` is generated per build
 // and only contains validated values. `auto` there means the author said nothing
 // and the theme decides.
-#import "/config.typ": cfg, meta
+#import "/config.typ": balance, cfg, meta
 
 #let japanese = cfg.lang == "ja"
 #let size = cfg.font-size
@@ -92,35 +92,132 @@
 // author wrote is left as it is.
 #let alert-labels = (Note: "注", Tip: "ヒント", Important: "重要", Warning: "警告", Caution: "注意")
 
-// The label and the body share one left edge, also in themes that indent paragraphs.
-#let admonition(title, body) = block(
-  width: 100%, inset: (left: 1em, y: 0.25em), above: 1.3em, below: 1.3em,
-  stroke: side-rule(accent.lighten(45%)),
-  {
-    set par(first-line-indent: 0pt)
-    block(below: 0.7em, sticky: true, text(size: 0.92em, weight: "bold", fill: accent,
-      if japanese { alert-labels.at(title, default: title) } else { title },
-    ))
-    body
-  },
-)
+// Strength follows consequence. Notes and tips may be skipped, so they stay
+// quiet; important matter takes the accent; warnings and cautions carry a
+// heavier rule, which also reads in greyscale.
+#let severity(kind) = {
+  let quiet = (rule: 0.6pt, paint: luma(175), label: muted, fill: none)
+  (
+    important: (rule: 1.4pt, paint: accent, label: accent, fill: none),
+    warning: (rule: 2.4pt, paint: rgb("#8a5a00"), label: rgb("#7a4f00"), fill: none),
+    caution: (rule: 2.4pt, paint: rgb("#8f1d1d"), label: rgb("#8f1d1d"), fill: rgb("#fbf4f3")),
+  ).at(kind, default: quiet)
+}
 
+// The label and the body share one left edge, also in themes that indent paragraphs.
+#let admonition(title, body, kind: "note") = {
+  let look = severity(kind)
+  block(
+    width: 100%, inset: (left: 1em, right: if look.fill == none { 0pt } else { 1em }, y: 0.45em),
+    above: 1.3em, below: 1.3em, fill: look.fill, stroke: (left: look.rule + look.paint),
+    {
+      set par(first-line-indent: 0pt)
+      block(below: 0.7em, sticky: true, text(size: 0.92em, weight: "bold", fill: look.label,
+        if japanese { alert-labels.at(title, default: title) } else { title },
+      ))
+      body
+    },
+  )
+}
+
+// A paragraph that introduces the next block stays with it and sits closer to it.
+#let lead-in(indented: false, after-heading: false, body) = context {
+  let (amount: indent, all: always) = par.first-line-indent
+  // A heading's own space below applies, as it would to a plain paragraph.
+  let above = if after-heading { 0pt } else { par.spacing }
+  block(width: 100%, sticky: true, above: above, below: par.leading + 0.2em, {
+    set par(first-line-indent: (amount: if indented or always { indent } else { 0pt }, all: true))
+    par(body)
+  })
+}
+
+// Wrapped titles and headings get lines of similar length: the narrowest
+// measure that needs no extra line. Japanese ones break between phrases, taken
+// to be a run of kanji or katakana with the kana and punctuation around it,
+// never inside a word.
+#let phrase = regex("[（「『【〔]*[\p{Han}\p{Katakana}ー々]{1,9}\p{Hiragana}{0,4}[、。，．・：）」』】〕！？]*")
+#let balanced(body) = layout(size => {
+  let body = if japanese { show phrase: it => box(it); body } else { body }
+  let tall(width) = measure(block(width: width, body)).height
+  let height = tall(size.width)
+  let (low, high) = (size.width * 0.5, size.width)
+  for _ in range(8) {
+    let middle = (low + high) / 2
+    if tall(middle) > height { low = middle } else { high = middle }
+  }
+  block(width: high, body)
+})
+
+// The first and last two rows of a longer table stay together, so that no
+// single row is left behind at a break. A column of no width holds them.
+// (A "continued" label is not possible: context in a repeated header makes the
+// layout engine drop rows.)
 #let data-table(columns: 1, align: (), header: (), ..cells) = {
-  if cfg.table-style == "grid" {
-    table(columns: columns, align: align, stroke: hairline, table.header(..header.map(strong)), ..cells)
-  } else {
-    table(
-      columns: columns, align: align, stroke: none,
-      table.hline(stroke: table-rule),
-      table.header(..header.map(strong), table.hline(stroke: hairline)),
-      ..cells,
-      table.hline(stroke: table-rule),
+  let cells = cells.pos()
+  let rows = int(cells.len() / columns)
+  let guard = rows >= 4
+  let lead = if guard { 1 } else { 0 }
+  let booktabs = cfg.table-style != "grid"
+  let body = if not guard { cells } else {
+    range(rows).map(r => {
+      let holder = if r == 0 or r == rows - 2 {
+        (table.cell(rowspan: 2, breakable: false, []),)
+      } else if r == 1 or r == rows - 1 { () } else { ([],) }
+      holder + cells.slice(r * columns, (r + 1) * columns)
+    }).flatten()
+  }
+  let head = if guard { ([],) } else { () } + header.map(strong)
+  // Without vertical rules the outer padding goes, and the table shares the
+  // left edge of the text.
+  let inset(x, y) = if x < lead { 0pt } else {
+    (
+      left: if booktabs and x == lead { 0.2em } else { 0.8em },
+      right: if booktabs and x == columns + lead - 1 { 0.2em } else { 0.8em },
+      y: 0.45em,
     )
   }
+  let widths = (0pt,) * lead + (auto,) * columns
+  let aligns = (left,) * lead + align
+  let result = if booktabs {
+    table(
+      columns: widths, align: aligns, inset: inset, stroke: none,
+      table.hline(stroke: table-rule),
+      table.header(..head, table.hline(stroke: hairline)),
+      ..body,
+      table.hline(stroke: table-rule),
+    )
+  } else {
+    table(columns: widths, align: aligns, inset: inset, stroke: hairline, table.header(..head), ..body)
+  }
+  // A short table is read as one piece.
+  if rows <= 12 { block(width: 100%, breakable: false, result) } else { result }
 }
 
 // ---------------------------------------------------------------------------
 // Running header and footer.
+
+// The words of some content, for places that hold a single line.
+#let words(it) = {
+  if type(it) == str { it }
+  else if it.has("text") { words(it.text) }
+  else if it.has("children") { it.children.map(words).join("") }
+  else if it.has("body") { words(it.body) }
+  else if it.func() == [ ].func() { " " }
+  else if it.func() == smartquote { if it.double { "\"" } else { "'" } }
+  else { "…" }
+}
+
+// Cut with an ellipsis to fit `width`. Call inside `context`.
+#let fitted(text, width) = {
+  if text == "" or measure(text).width <= width { return text }
+  let letters = text.clusters()
+  let (low, high) = (0, letters.len())
+  while low + 1 < high {
+    let middle = calc.quo(low + high, 2)
+    if measure(letters.slice(0, middle).join() + "…").width <= width { low = middle } else { high = middle }
+  }
+  letters.slice(0, low).join() + "…"
+}
 
 // The top-level section a page belongs to.
 #let current-section() = {
@@ -130,27 +227,37 @@
   let found = if on.len() > 0 { on.first() } else {
     all.filter(h => h.location().page() < page).at(-1, default: none)
   }
-  if found == none { return }
+  if found == none { return "" }
   if found.numbering != none {
-    numbering(found.numbering, ..counter(heading).at(found.location()))
-    h(0.6em)
+    let number = numbering(found.numbering, ..counter(heading).at(found.location()))
+    if number != none { return number + "  " + words(found.body) }
   }
-  found.body
+  words(found.body)
 }
 
-// Text with {title}, {date}, {section}, {page} and {total}.
-#let fill-template(template) = context {
+// Text with {title}, {date}, {section}, {page} and {total}. A part that would
+// not fit in `width` loses the end of its title or section name, not a line.
+#let fill-template(template, width) = context {
   let values = (
-    title: if meta.title == none { "" } else { meta.title },
     date: if meta.date == none { "" } else { meta.date },
     page: str(counter(page).get().first()),
     total: str(counter(page).final().first()),
   )
-  for (index, part) in template.split("{section}").enumerate() {
-    if index > 0 { current-section() }
-    for (key, value) in values { part = part.replace("{" + key + "}", value) }
-    part
+  let long = (
+    title: if meta.title == none { "" } else { meta.title },
+    section: if template.contains("{section}") { current-section() } else { "" },
+  )
+  let fill(text, pairs) = {
+    for (key, value) in pairs { text = text.replace("{" + key + "}", value) }
+    text
   }
+  let fixed = fill(template, values)
+  let used = long.keys().filter(key => fixed.contains("{" + key + "}"))
+  if used.len() > 0 {
+    let room = (width - measure(fill(fixed, long.pairs().map(((k, _)) => (k, "")).to-dict())).width) / used.len()
+    for key in used { long.insert(key, fitted(long.at(key), room)) }
+  }
+  fill(fixed, long)
 }
 
 // "left | center | right"; a single part is centred. Empty parts give their room
@@ -159,24 +266,35 @@
   let parts = template.split("|").map(p => p.trim())
   set text(size: 0.82em, fill: muted)
   set par(first-line-indent: 0pt, justify: false, leading: 0.5em)
-  if parts.len() == 1 { return align(center, fill-template(parts.first())) }
-  let (first, last) = (parts.first(), parts.last())
-  let mid = if parts.len() == 3 { parts.at(1) } else { "" }
-  if mid != "" {
-    grid(
-      columns: (1fr, auto, 1fr), column-gutter: 1.5em,
-      align(left, fill-template(first)), align(center, fill-template(mid)), align(right, fill-template(last)),
-    )
-  } else if first == "" {
-    align(right, fill-template(last))
-  } else if last == "" {
-    align(left, fill-template(first))
-  } else {
-    grid(
-      columns: (1fr, auto), column-gutter: 2em,
-      align(left, fill-template(first)), align(right, fill-template(last)),
-    )
-  }
+  layout(area => {
+    let width = area.width
+    if parts.len() == 1 { return align(center, fill-template(parts.first(), width)) }
+    let (first, last) = (parts.first(), parts.last())
+    let mid = if parts.len() == 3 { parts.at(1) } else { "" }
+    if mid != "" {
+      grid(
+        columns: (1fr, 1fr, 1fr), column-gutter: 1.5em,
+        align(left, fill-template(first, width * 0.3)),
+        align(center, fill-template(mid, width * 0.3)),
+        align(right, fill-template(last, width * 0.3)),
+      )
+    } else if first == "" {
+      align(right, fill-template(last, width))
+    } else if last == "" {
+      align(left, fill-template(first, width))
+    } else {
+      // The right side, usually where the reader is, takes what it needs up to
+      // 60% of the line.
+      context {
+        let side = calc.min(measure(fill-template(last, width)).width, width * 0.6)
+        grid(
+          columns: (1fr, side), column-gutter: 2em,
+          align(left, fill-template(first, width - side - 2em.to-absolute())),
+          align(right, fill-template(last, side)),
+        )
+      }
+    }
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -205,14 +323,11 @@
   if meta.title != none {
     block(below: size * 0.9, {
       set par(leading: 0.5em)
-      text(
-        size: size * t.title-size, weight: "bold", hyphenate: false,
-        font: heading-fonts(t),
-        meta.title,
-      )
+      set text(size: size * t.title-size, weight: "bold", hyphenate: false, font: heading-fonts(t))
+      balanced(meta.title)
     })
   }
-  if meta.subtitle != none { block(above: size * 0.7, text(size: 1.15em, fill: muted, meta.subtitle)) }
+  if meta.subtitle != none { block(above: size * 0.7, text(size: 1.15em, fill: muted, balanced(meta.subtitle))) }
 
   // Who and when, as one quiet group under the title.
   if meta.authors.len() > 0 {
@@ -305,7 +420,7 @@
 #let heading-number(..counts) = {
   let parts = counts.pos()
   if lone-title() { parts = parts.slice(1) }
-  while parts.len() > 0 and parts.first() == 0 { parts = parts.slice(1) }
+  parts = parts.filter(n => n > 0)
   if parts.len() > 0 { numbering("1.1", ..parts) }
 }
 
@@ -347,6 +462,7 @@
   )
   set columns(gutter: 6%)
   set text(font: cfg.fonts, size: size, lang: cfg.lang, fill: ink, cjk-latin-spacing: auto)
+  set text(region: "JP") if japanese
   set par(
     leading: leading,
     justify: justify,
@@ -357,11 +473,13 @@
   set heading(numbering: if cfg.number-headings { heading-number } else { none })
   show heading: it => context {
     let level = calc.min(it.level, 3) - 1
+    // Deeper levels keep the size of the third and recede in tone.
+    let tone = if it.level > 3 { muted } else { ink }
     let title = it.level == 1 and lone-title()
     let scale = if title { t.title-size } else { t.heading-sizes.at(level) }
     // The page top or the title block already separates the first section.
     let opens = query(selector(heading).before(it.location())).len() == 1 and query(outline).len() == 0
-    set text(font: heading-fonts(t), size: size * scale, hyphenate: false)
+    set text(font: heading-fonts(t), size: size * scale, hyphenate: false, fill: tone)
     set par(justify: false, first-line-indent: 0pt, leading: 0.55em)
     block(
       width: 100%, sticky: true,
@@ -371,11 +489,13 @@
         if t.section-rule and it.level == 1 and not opens {
           block(width: 100%, below: size * 0.9, line(length: 100%, stroke: hairline))
         }
-        if it.numbering != none and not title {
-          counter(heading).display(it.numbering)
-          h(if japanese { 1em } else { 0.75em })
-        }
-        it.body
+        balanced({
+          if it.numbering != none and not title {
+            counter(heading).display(it.numbering)
+            h(if japanese { 1em } else { 0.75em })
+          }
+          it.body
+        })
       },
     )
   }
@@ -409,17 +529,13 @@
     { set par(justify: false, leading: 0.6em, first-line-indent: 0pt); it },
   )
 
-  set table(inset: (x: 0.8em, y: 0.5em))
   show table: set par(justify: false, first-line-indent: 0pt, leading: if japanese { 0.7em } else { 0.55em })
   show table: set text(size: if cfg.columns > 1 { 0.86em } else { 0.93em }, number-width: "tabular")
   show table: it => align(t.table-align, it)
   show figure.where(kind: table): set align(t.table-align)
   show figure.where(kind: table): set figure.caption(position: top)
-  // Short tables stay whole; long ones break and repeat their header.
-  show figure.where(kind: table): it => {
-    set block(breakable: it.body.func() == table and it.body.children.len() > 48)
-    it
-  }
+  // Long tables break and repeat their header; `data-table` holds short ones.
+  show figure.where(kind: table): set block(breakable: true)
   show figure: set block(above: 1.8em, below: 1.8em)
   set figure(gap: 0.9em)
   show figure.caption: it => {
@@ -441,6 +557,13 @@
   set footnote.entry(separator: line(length: 20%, stroke: hairline), gap: 0.65em, clearance: 1.2em)
   show footnote.entry: set par(first-line-indent: 0pt)
   set math.equation(supplement: if japanese { "式" } else { auto })
+  // A formula wider than its column is set smaller, down to 70%, rather than
+  // running into the margin.
+  show math.equation.where(block: true): it => layout(area => {
+    let room = area.width - if it.numbering == none { 0pt } else { size * 3 }
+    let wide = measure(math.equation(block: false, math.display(it.body))).width
+    if wide > room { set text(size: size * calc.max(room / wide, 0.7)); it } else { it }
+  })
   show quote.where(block: true): it => block(
     width: 100%, inset: (left: 1em, y: 0.25em), above: 1.3em, below: 1.3em, stroke: side-rule(luma(185)),
     { set par(first-line-indent: 0pt); it.body },
@@ -466,4 +589,8 @@
     }
   }
   body
+  // Sized by the engine to even out the columns of the last page.
+  if balance > 0pt {
+    place(bottom, float: true, scope: "parent", block(width: 100%, height: balance))
+  }
 }

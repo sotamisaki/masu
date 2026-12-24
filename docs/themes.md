@@ -26,12 +26,16 @@ may change between versions.
 | `academic` | trust and checking | centred title, numbered sections, first-line indent, justified, centred tables |
 | `report` | understanding and deciding | prominent summary, large sans headings, contents for long documents, title on every later page |
 | `minimal` | reading | narrow measure, generous leading, no numbering, abstract set as a lead |
-| `specification` | precision and lookup | ruled numbered sections, contents, current section in the header, ISO dates, page of total |
+| `specification` | precision and lookup | numbered sections, contents, current section in the header, ISO dates, page of total |
 
 All four share these rules: heading levels the document does not use are left
 out of the numbers, and a single top-level heading that opens a document without
 a `title` is set as its title. In Japanese, headings use a sans face, lines are
 more open, and alert labels and dates are written in Japanese.
+
+In every theme, headers stay on one line (a long title or section name is cut
+with an ellipsis), wrapped titles and headings get lines of similar length, and
+sections are separated by space rather than rules.
 
 ## Design tokens
 
@@ -41,7 +45,7 @@ them; sizes and spaces are multiples of the body size.
 ```typst
 #let theme(body) = base(body, tokens: (
   heading-sizes: (1.4, 1.2, 1.0),
-  section-rule: true,
+  section-rule: true, // off in the built-in themes
   toc: "auto",
 ))
 ```

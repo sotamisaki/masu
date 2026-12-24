@@ -306,10 +306,11 @@ impl<'c, 'a> Builder<'c, 'a> {
                 out.push(Block::Quote(blocks));
             }
             NodeValue::Alert(a) => {
+                let kind = format!("{:?}", a.alert_type).to_ascii_lowercase();
                 let title = a.title.clone().unwrap_or_else(|| format!("{:?}", a.alert_type));
                 drop(data);
                 let blocks = self.blocks(node);
-                out.push(Block::Alert { title, blocks });
+                out.push(Block::Alert { kind, title, blocks });
             }
             NodeValue::Table(t) => {
                 let aligns = t

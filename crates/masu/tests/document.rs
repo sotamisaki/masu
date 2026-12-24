@@ -206,6 +206,36 @@ fn an_empty_header_and_explicit_layout_settings_are_honoured() {
 }
 
 #[test]
+fn the_last_page_of_columns_is_balanced_unless_turned_off() {
+    let text: String = "Every input is named, versioned and local. ".repeat(30);
+    let build = |columns: u8, balance: Option<bool>| {
+        let dir = project(&[("paper.md", &text)]);
+        let mut req = request(dir.path());
+        req.overrides = Settings { columns: Some(columns), balance_columns: balance, ..Settings::default() };
+        compile(&req).unwrap()
+    };
+    assert_ne!(build(2, None).pdf, build(2, Some(false)).pdf);
+    assert_eq!(build(2, None).pages, build(2, Some(false)).pages);
+    assert_eq!(build(2, None).pdf, build(2, None).pdf);
+    assert_eq!(build(1, None).pdf, build(1, Some(false)).pdf);
+}
+
+#[test]
+fn wide_formulas_tables_and_every_alert_level_compile_in_columns() {
+    let terms = "\\lambda_1 x_1 + ".repeat(16);
+    let alerts: String = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
+        .iter()
+        .map(|kind| format!("> [!{kind}]\n> text\n\n"))
+        .collect();
+    let rows: String = (0..30).map(|i| format!("| {i} | a | b | 1.5 | {i}% |\n")).collect();
+    let source = format!(
+        "---\ncolumns: 2\n---\n\nThe sum is:\n\n$$\n{terms}0\n$$\n\n{alerts}|a|b|c|d|e|\n|-|-|-|-|-|\n{rows}\nTable: T {{#tbl:t}}\n"
+    );
+    let out = ok(&source);
+    assert!(out.warnings.is_empty(), "{:?}", out.warnings);
+}
+
+#[test]
 fn project_themes_are_loaded_from_inside_the_root_only() {
     let theme = "#import \"/common.typ\": *\n#let theme(body) = base(body)\n";
     let dir = project(&[

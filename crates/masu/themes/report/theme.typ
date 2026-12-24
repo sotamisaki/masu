@@ -9,7 +9,6 @@
   }
   base(body, tokens: (
     title-size: 2.1,
-    title-rule: true,
     summary-style: "summary",
     heading-font: ("Source Sans 3", "Noto Sans JP"),
     heading-sizes: (1.45, 1.18, 1.03),

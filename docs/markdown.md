@@ -63,6 +63,19 @@ at the end, or at `<!-- bibliography -->`.
 
 `<!-- pagebreak -->`, or a paragraph containing only `\pagebreak` or `\newpage`.
 
+## Tables, alerts and page breaks
+
+- A column of numbers without an alignment marker is aligned right, on the
+  decimal point. `:--`, `:-:` and `--:` are always honoured.
+- Tables of up to 12 rows are not split. Longer ones keep at least two rows
+  together at each end and repeat the header.
+- In columns, a captioned table of five or more columns and at most 25 rows
+  spans the page.
+- Alerts grow stronger with consequence: `NOTE` and `TIP` are quiet,
+  `IMPORTANT` takes the accent, `WARNING` and `CAUTION` have a heavier rule.
+- A short paragraph ending in a colon before a list, quotation, code or table,
+  and a paragraph running into a display equation, stays with what follows.
+
 ## Images
 
 Local PNG, JPEG, GIF, SVG and WebP, by relative path inside the project. Remote
@@ -79,7 +92,12 @@ and `data:` URLs are refused.
 
 ## Known limitations
 
-- In two or three columns a long display equation can run into the gutter, and
-  wide tables get cramped. Masu does not detect this; look at the pages.
+- A display equation wider than its column is set smaller, down to 70%; beyond
+  that it still runs into the margin. Break long formulas yourself.
+- A table that continues onto another page repeats its header but is not marked
+  "continued": the layout engine drops rows when a repeated header depends on
+  the page.
+- Japanese titles and headings break between approximate phrases, not by
+  morphological analysis.
 - `\[@key]` (escaped bracket) is still read as a citation. Use a code span to
   show citation syntax literally.
