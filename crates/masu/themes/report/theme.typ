@@ -9,7 +9,7 @@
   }
   base(
     body,
-    title: () => title-block(alignment: left, title-size: 2em),
+    title: () => title-block(alignment: left, title-size: 2em, rule: true),
     heading-font: ("Source Sans 3", "Noto Sans JP"),
   )
 }

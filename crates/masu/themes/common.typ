@@ -10,6 +10,8 @@
 
 #let accent = rgb(cfg.accent)
 #let muted = luma(90)
+#let hairline = 0.5pt + luma(175)
+#let japanese = cfg.lang == "ja"
 
 #let task-box(done) = {
   box(
@@ -31,7 +33,12 @@
 #let data-table(columns: 1, align: (), header: (), ..cells) = {
   let rule = 0.8pt + black
   if cfg.table-style == "grid" {
-    table(columns: columns, align: align, stroke: 0.5pt + luma(150), table.header(..header.map(strong)), ..cells)
+    table(
+      columns: columns, align: align, stroke: hairline,
+      fill: (_, y) => if y == 0 { luma(243) },
+      table.header(..header.map(strong)),
+      ..cells,
+    )
   } else {
     table(
       columns: columns, align: align, stroke: none,
@@ -74,20 +81,21 @@
 #let author-block() = {
   if meta.authors.len() == 0 { return }
   let people = meta.authors.map(a => {
-    a.name
+    box(a.name)
     if a.marks.len() > 0 { super(a.marks.map(str).join(",")) }
   })
-  block(people.join(labels.sep))
+  block(above: 1.3em, below: 0.75em, text(size: 1.05em, people.join(labels.sep)))
   set text(size: 0.85em, fill: muted)
+  set block(spacing: 0.55em)
   for (i, affiliation) in meta.affiliations.enumerate() {
-    block(spacing: 0.5em, { super(str(i + 1)); affiliation })
+    block({ super(str(i + 1)); affiliation })
   }
   for a in meta.authors {
     let contact = ()
     if a.email != none { contact.push(link("mailto:" + a.email, a.email)) }
     if a.orcid != none { contact.push(link("https://orcid.org/" + a.orcid, "ORCID " + a.orcid)) }
     if contact.len() > 0 {
-      block(spacing: 0.5em, { a.name; ": "; contact.join(" · ") })
+      block({ a.name; ": "; contact.join(" · ") })
     }
   }
 }
@@ -97,23 +105,24 @@
   if meta.date != none { parts.push(meta.date) }
   if meta.doi != none { parts.push(link("https://doi.org/" + meta.doi, "doi:" + meta.doi)) }
   if parts.len() > 0 {
-    block(text(size: 0.85em, fill: muted, parts.join(" · ")))
+    block(above: 0.8em, text(size: 0.85em, fill: muted, parts.join("  ·  ")))
   }
 }
 
-#let abstract-block() = {
+#let abstract-block(inset) = {
+  set align(left)
+  set par(first-line-indent: 0pt, justify: cfg.justify)
+  set text(size: 0.95em)
   if meta.abstract != none {
-    block(width: 100%, inset: (x: 1.5em), above: 1.6em, {
-      set align(left)
-      set par(first-line-indent: 0pt)
-      block(below: 0.8em, strong(labels.abstract))
+    block(width: 100%, inset: (x: inset), above: 2.2em, {
+      block(below: 0.75em, sticky: true, strong(labels.abstract))
       meta.abstract
     })
   }
   if meta.keywords.len() > 0 {
-    block(width: 100%, inset: (x: 1.5em), {
-      set align(left)
-      strong(labels.keywords + ": ")
+    block(width: 100%, inset: (x: inset), above: 1em, {
+      strong(labels.keywords)
+      h(0.8em)
       meta.keywords.join(labels.sep)
     })
   }
@@ -121,17 +130,26 @@
 
 #let has-title-block = meta.title != none or meta.authors.len() > 0 or meta.abstract != none
 
-#let title-block(alignment: center, title-size: 1.7em) = {
+// `rule` closes a left-aligned title block with one hairline.
+#let title-block(alignment: center, title-size: 1.75em, rule: false) = {
   set align(alignment)
   set par(first-line-indent: 0pt, justify: false)
   if meta.title != none {
-    block(below: 1em, text(size: title-size, weight: "bold", hyphenate: false, meta.title))
+    block(below: 0.9em, {
+      set par(leading: 0.5em)
+      text(size: title-size, weight: "bold", hyphenate: false, meta.title)
+    })
   }
-  if meta.subtitle != none { block(text(size: 1.15em, meta.subtitle)) }
+  if meta.subtitle != none { block(above: 0.8em, text(size: 1.15em, fill: muted, meta.subtitle)) }
   author-block()
   publication-line()
-  abstract-block()
-  v(1.2em)
+  abstract-block(if alignment == center { 2em } else { 0pt })
+  if rule {
+    block(above: 1.5em, below: 0pt, line(length: 100%, stroke: hairline))
+    v(0.6em)
+  } else {
+    v(1.4em)
+  }
 }
 
 // Page, text and element rules common to every theme.
@@ -139,9 +157,13 @@
   let footer = if cfg.footer != none { running(cfg.footer) } else if cfg.page-numbers {
     align(center, context counter(page).display("1"))
   } else { none }
+  // The title block already says what a running header would, so page 1 has none.
+  let header = if cfg.header == none { none } else {
+    context if not has-title-block or counter(page).get().first() > 1 { running(cfg.header) }
+  }
   set page(
     paper: cfg.paper, flipped: cfg.landscape, margin: cfg.margin, columns: cfg.columns,
-    header: if cfg.header != none { running(cfg.header) } else { none },
+    header: header,
     footer: footer,
   )
   set columns(gutter: 6%)
@@ -153,29 +175,59 @@
   set heading(numbering: if cfg.number-headings { "1.1" } else { none })
   show heading: it => {
     set text(font: if heading-font == none { cfg.fonts } else { heading-font }, hyphenate: false)
-    set par(justify: false)
-    set block(above: 1.6em, below: 0.9em)
-    it
+    set par(justify: false, first-line-indent: 0pt)
+    block(above: if it.level == 1 { 1.9em } else { 1.5em }, below: 0.9em, sticky: true, {
+      if it.numbering != none {
+        counter(heading).display(it.numbering)
+        h(0.8em)
+      }
+      it.body
+    })
   }
-  // A section without a number is referred to by its title.
+  // A section without a number is referred to by its title. Japanese puts the
+  // number where the language does: "1.1節", "式(1)", "図1".
   show ref: it => {
     let el = it.element
-    if el != none and el.func() == heading and el.numbering == none { link(it.target, el.body) } else { it }
+    if el == none { return it }
+    let number(c) = numbering(el.numbering, ..c.at(el.location()))
+    if el.func() == heading {
+      if el.numbering == none { link(it.target, el.body) }
+      else if japanese { link(it.target, number(counter(heading)) + "節") }
+      else { it }
+    } else if japanese and el.func() == figure {
+      link(it.target, { el.supplement; number(el.counter) })
+    } else if japanese and el.func() == math.equation and el.numbering != none {
+      link(it.target, { "式"; number(counter(math.equation)) })
+    } else { it }
   }
   show link: it => if type(it.dest) == str { text(fill: accent, it) } else { it }
   show raw: set text(font: cfg.mono-fonts, size: 1.1em)
   show raw.where(block: true): it => block(
-    width: 100%, fill: luma(246), inset: 0.8em,
-    { set par(justify: false, leading: 0.55em); it },
+    width: 100%, fill: luma(246), inset: (x: 1em, y: 0.9em), above: 1.2em, below: 1.2em,
+    { set par(justify: false, leading: 0.6em); it },
   )
-  set table(inset: (x: 0.6em, y: 0.45em))
+  set list(indent: 0.5em, body-indent: 0.6em, marker: ([•], [–]))
+  set enum(indent: 0.5em, body-indent: 0.6em)
+  set table(inset: (x: 0.8em, y: 0.5em))
   show table: set par(justify: false)
   show table: set text(size: if cfg.columns > 1 { 0.88em } else { 1em })
   show figure.where(kind: table): set figure.caption(position: top)
   show figure.where(kind: table): set block(breakable: true)
-  show figure: set block(above: 1.3em, below: 1.3em)
-  show figure.caption: set text(size: 0.9em)
-  set footnote.entry(separator: line(length: 25%, stroke: 0.5pt))
+  show figure: set block(above: 1.6em, below: 1.6em)
+  set figure(gap: 0.9em)
+  show figure.caption: it => {
+    set text(size: 0.9em)
+    set par(justify: false)
+    strong({
+      it.supplement
+      if not japanese [ ]
+      context it.counter.display(it.numbering)
+      if not japanese [.]
+    })
+    h(if japanese { 1em } else { 0.6em })
+    it.body
+  }
+  set footnote.entry(separator: line(length: 25%, stroke: 0.5pt), gap: 0.65em)
   set math.equation(supplement: if cfg.lang == "ja" { "式" } else { auto })
   show quote.where(block: true): it => block(inset: (left: 1em, y: 0.2em), stroke: (left: 1.5pt + luma(170)), it.body)
   set bibliography(title: auto)
@@ -188,7 +240,13 @@
     }
   }
   if cfg.toc {
-    block(below: 1.5em, outline(title: labels.contents, depth: cfg.toc-depth, indent: auto))
+    show outline.entry: set block(above: 0.7em)
+    show outline.entry.where(level: 1): set block(above: 0.95em)
+    block(below: 1.1em, sticky: true, text(
+      font: if heading-font == none { cfg.fonts } else { heading-font },
+      size: 1.1em, weight: "bold", labels.contents,
+    ))
+    block(below: 2em, outline(title: none, depth: cfg.toc-depth, indent: 1.4em))
   }
   body
 }

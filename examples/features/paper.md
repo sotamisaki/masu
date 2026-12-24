@@ -29,6 +29,8 @@ See @sec:math, @fig:pipeline and [@tbl:compare]. As @knuth1984 showed
 - A bullet list
   1. with a nested ordered list
   2. and `code`
+<!-- a separate task list -->
+
 - [x] a finished task
 - [ ] an open task
 

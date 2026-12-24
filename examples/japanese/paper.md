@@ -22,13 +22,13 @@ Masu を例に、日本語の行分割と和欧混植（English words and number
 
 ## 数式と表 {#sec:math}
 
-質量とエネルギーの関係は @eq:einstein で与えられる。
+質量とエネルギーの関係は@eq:einsteinで与えられる。
 
 $$
 E = mc^2
 $$ {#eq:einstein}
 
-@tbl:levels に再現性の段階を示す。
+@tbl:levelsに再現性の段階を示す。
 
 | 段階 | 内容 | 検証方法 |
 |---|---|---|
@@ -44,6 +44,6 @@ Table: 再現性の三段階 {#tbl:levels}
 
 # まとめ
 
-@sec:intro と @sec:math で基本的な組版を確認した。
+@sec:introと@sec:mathで基本的な組版を確認した。
 
 [^ja]: 脚注にも日本語と `code` を使える。
