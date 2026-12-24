@@ -143,10 +143,15 @@ pub fn verify(
         None => {
             let r = sandbox::canonical(&dir.join(&manifest.root))?;
             // On its own a manifest may only name a directory above or below itself.
-            if !dir.starts_with(&r) && !r.starts_with(&dir) {
+            // An ancestor as wide as a home directory or a whole disk is not a project.
+            let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+            let too_wide = r != dir
+                && (r.parent().is_none()
+                    || home.and_then(|h| std::fs::canonicalize(h).ok()).is_some_and(|h| h.starts_with(&r)));
+            if too_wide || (!dir.starts_with(&r) && !r.starts_with(&dir)) {
                 return Err(Error::usage(
                     "invalid-manifest",
-                    "the manifest's project root is elsewhere; pass --root to confirm it",
+                    "the manifest's project root is elsewhere or too broad; pass --root to confirm it",
                 ));
             }
             r

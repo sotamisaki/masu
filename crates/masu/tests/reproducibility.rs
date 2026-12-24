@@ -110,6 +110,10 @@ fn a_manifest_cannot_point_verification_elsewhere() {
     m.root = format!("../{}", elsewhere.path().file_name().unwrap().to_str().unwrap());
     std::fs::write(&path, m.to_json()).unwrap();
     assert!(verify(&pdf, None, false, None).is_err());
+    // Nor may it widen the root to the whole disk.
+    m.root = "../".repeat(64);
+    std::fs::write(&path, m.to_json()).unwrap();
+    assert!(verify(&pdf, None, false, None).is_err());
 }
 
 #[test]

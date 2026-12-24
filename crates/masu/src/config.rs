@@ -100,8 +100,6 @@ pub struct Settings {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cjk_font: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub heading_font: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub mono_font: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_size: Option<String>,

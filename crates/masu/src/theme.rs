@@ -10,15 +10,15 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub const COMMON: &str = include_str!("../../../themes/common.typ");
+pub const COMMON: &str = include_str!("../themes/common.typ");
 
 macro_rules! builtin {
     ($name:literal, $description:literal) => {
         (
             $name,
             $description,
-            include_str!(concat!("../../../themes/", $name, "/theme.typ")),
-            include_str!(concat!("../../../themes/", $name, "/theme.toml")),
+            include_str!(concat!("../themes/", $name, "/theme.typ")),
+            include_str!(concat!("../themes/", $name, "/theme.toml")),
         )
     };
 }
