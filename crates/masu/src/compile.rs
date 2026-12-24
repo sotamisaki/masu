@@ -216,7 +216,10 @@ fn typst_message(d: &typst::diag::SourceDiagnostic) -> String {
 }
 
 pub fn compile(request: &Request) -> Result<Output> {
-    let result = compile_inner(request);
+    // A defect in a dependency must not take down a long-running host.
+    let result = std::panic::catch_unwind(|| compile_inner(request)).unwrap_or_else(|_| {
+        Err(Error::document("internal", "the typesetting engine failed unexpectedly on this document"))
+    });
     // Keep long-running processes from accumulating memoised layout.
     comemo::evict(0);
     result
@@ -237,7 +240,14 @@ fn compile_inner(request: &Request) -> Result<Output> {
     };
     let config_path = match &request.config {
         Some(p) => Some(sandbox::canonical(p)?),
-        None => find_config(&start),
+        None => match &request.root {
+            // An explicit root also bounds the search for the project file.
+            Some(r) => {
+                let r = sandbox::canonical(r)?;
+                find_config(&start).filter(|c| c.starts_with(&r))
+            }
+            None => find_config(&start),
+        },
     };
     let root = sandbox::canonical(&match (&request.root, &config_path) {
         (Some(r), _) => r.clone(),
