@@ -1,0 +1,15 @@
+paper = "a4"
+margin = "25mm"
+font = "Source Sans 3"
+cjk_font = "Noto Sans JP"
+mono_font = "DejaVu Sans Mono"
+font_size = "11pt"
+line_spacing = "0.7em"
+justify = false
+toc = false
+number_headings = false
+number_equations = false
+page_numbers = true
+table_style = "booktabs"
+accent_color = "#23456b"
+text_color = "#1a1a1a"

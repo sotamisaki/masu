@@ -1,0 +1,15 @@
+paper = "a4"
+margin = "24mm"
+font = "Libertinus Serif"
+cjk_font = "Noto Serif JP"
+mono_font = "DejaVu Sans Mono"
+font_size = "11pt"
+line_spacing = "0.72em"
+justify = false
+toc = true
+number_headings = true
+number_equations = true
+page_numbers = true
+table_style = "booktabs"
+accent_color = "#1f4e5f"
+text_color = "#141414"

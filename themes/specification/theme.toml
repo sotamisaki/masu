@@ -1,0 +1,17 @@
+paper = "a4"
+margin = "22mm"
+font = "Source Sans 3"
+cjk_font = "Noto Sans JP"
+mono_font = "DejaVu Sans Mono"
+font_size = "10.5pt"
+line_spacing = "0.65em"
+justify = false
+toc = true
+number_headings = true
+number_equations = true
+page_numbers = true
+header = "{title} | | {date}"
+footer = "{page} / {total}"
+table_style = "grid"
+accent_color = "#1d3d63"
+text_color = "#111111"

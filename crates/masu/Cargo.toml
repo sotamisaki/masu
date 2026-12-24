@@ -1,0 +1,38 @@
+[package]
+name = "masu"
+description = "A portable, reproducible document compiler for humans and AI agents."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+keywords = ["markdown", "pdf", "typst", "reproducible", "documents"]
+categories = ["text-processing"]
+readme = "../../README.md"
+
+[features]
+default = []
+# Embed Noto CJK JP and Source Sans 3 from assets/fonts (see scripts/fetch-fonts.sh).
+bundled-fonts = []
+
+[dependencies]
+# Exact pins: any change to these can change the produced bytes.
+typst = "=0.15.1"
+typst-layout = "=0.15.1"
+typst-pdf = "=0.15.1"
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
+comrak = { version = "=1.4.0", default-features = false, features = ["attributes"] }
+comemo = "0.5"
+hayagriva = "=0.10.1"
+imagesize = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_ignored = "0.1"
+serde_json = "1"
+serde_norway = "0.9"
+sha2 = "0.11"
+toml = "1"
+
+[dev-dependencies]
+masu = { path = ".", features = ["bundled-fonts"] }
+tempfile = "3"

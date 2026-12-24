@@ -1,0 +1,11 @@
+/target/
+/dist/
+/assets/fonts/
+__pycache__/
+*.pyc
+node_modules/
+packages/python/bin/
+packages/javascript/platforms/*/bin/
+*.pdf
+*.pdf.manifest.json
+.DS_Store
