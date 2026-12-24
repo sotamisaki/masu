@@ -179,6 +179,33 @@ fn every_theme_typesets_one_and_two_columns() {
 }
 
 #[test]
+fn themes_add_contents_to_long_documents_only_unless_told() {
+    let long: String = (1..=8).map(|i| format!("# S{i}\n\ntext\n\n<!-- pagebreak -->\n\n")).collect();
+    let build = |source: &str, toc: Option<bool>| {
+        let dir = project(&[("paper.md", source)]);
+        let mut req = request(dir.path());
+        req.overrides = Settings { theme: Some("report".into()), toc, ..Settings::default() };
+        compile(&req).unwrap()
+    };
+    assert_eq!(build(&long, None).pdf, build(&long, Some(true)).pdf);
+    assert_ne!(build(&long, None).pdf, build(&long, Some(false)).pdf);
+    let short = "# A\n\ntext\n";
+    assert_eq!(build(short, None).pdf, build(short, Some(false)).pdf);
+}
+
+#[test]
+fn an_empty_header_and_explicit_layout_settings_are_honoured() {
+    for theme in masu::themes() {
+        let source = format!(
+            "---\ntheme: {}\nheader: \"\"\nfooter: \"{{section}} {{page}}\"\njustify: false\npage_numbers: false\nlanguage: ja\n---\n## 節\n\n本文\n\n> [!TIP]\n> a\n",
+            theme.name
+        );
+        let out = ok(&source);
+        assert!(out.warnings.is_empty(), "{}: {:?}", theme.name, out.warnings);
+    }
+}
+
+#[test]
 fn project_themes_are_loaded_from_inside_the_root_only() {
     let theme = "#import \"/common.typ\": *\n#let theme(body) = base(body)\n";
     let dir = project(&[

@@ -5,3 +5,7 @@
 First version: Markdown to reproducible PDF with four themes, math,
 cross-references, citations, build manifests and verification; CLI, Rust,
 Python and JavaScript APIs, MCP server and Agent Skill.
+
+The built-in themes share a set of design tokens and adapt to the document:
+contents only for long documents, page numbers only past one page, Japanese
+typography for Japanese text.

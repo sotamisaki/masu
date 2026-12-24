@@ -168,6 +168,20 @@ fn array(items: impl IntoIterator<Item = String>) -> String {
     s
 }
 
+/// Unset: the theme decides from the kind and length of the document.
+fn auto() -> String {
+    "auto".into()
+}
+
+/// A header or footer template; an empty string turns the theme's own off.
+fn running(template: &Option<String>) -> String {
+    match template.as_deref() {
+        None => auto(),
+        Some("") => "none".into(),
+        Some(t) => string(t),
+    }
+}
+
 fn opt(value: &Option<String>) -> String {
     value.as_deref().map_or("none".into(), string)
 }
@@ -437,14 +451,14 @@ fn compile_inner(request: &Request) -> Result<Output> {
         ("fonts", text_fonts),
         ("mono-fonts", array([string(&mono), string(&cjk)])),
         ("font-size", length(s.font_size.as_deref().unwrap_or("10.5pt"), "font_size")?),
-        ("line-spacing", length(s.line_spacing.as_deref().unwrap_or("0.68em"), "line_spacing")?),
-        ("justify", s.justify.unwrap_or(true).to_string()),
-        ("toc", s.toc.unwrap_or(false).to_string()),
+        ("line-spacing", s.line_spacing.as_deref().map_or(Ok(auto()), |v| length(v, "line_spacing"))?),
+        ("justify", s.justify.map_or_else(auto, |v| v.to_string())),
+        ("toc", s.toc.map_or_else(auto, |v| v.to_string())),
         ("toc-depth", toc_depth.to_string()),
         ("number-headings", s.number_headings.unwrap_or(true).to_string()),
-        ("page-numbers", s.page_numbers.unwrap_or(true).to_string()),
-        ("header", opt(&s.header.clone().filter(|h| !h.is_empty()))),
-        ("footer", opt(&s.footer.clone().filter(|h| !h.is_empty()))),
+        ("page-numbers", s.page_numbers.map_or_else(auto, |v| v.to_string())),
+        ("header", running(&s.header)),
+        ("footer", running(&s.footer)),
         ("table-style", string(&table_style)),
         ("accent", color(s.accent_color.as_deref().unwrap_or("#1a3f6f"), "accent_color")?),
         ("text-color", color(s.text_color.as_deref().unwrap_or("#111111"), "text_color")?),

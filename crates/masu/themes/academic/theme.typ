@@ -1,3 +1,5 @@
+// A paper: trustworthy, and easy to check. Numbered sections, equations,
+// figures and tables; a compact title block; the conventions of each language.
 #import "/common.typ": *
 
 #let theme(body) = {
@@ -6,9 +8,15 @@
     show regex("[\p{Han}\p{Hiragana}\p{Katakana}ー]+"): set text(font: "Noto Sans JP", style: "normal")
     it
   }
-  set par(first-line-indent: (amount: 1em, all: false))
-  show heading.where(level: 1): set text(size: 1.2em)
-  show heading.where(level: 2): set text(size: 1.08em)
-  show heading.where(level: 3): set text(size: 1em)
-  base(body)
+  base(body, tokens: (
+    title-size: 1.65,
+    title-align: center,
+    heading-sizes: (1.2, 1.08, 1.0),
+    heading-above: (2.0, 1.6, 1.3),
+    heading-below: (0.9, 0.7, 0.6),
+    leading: 0.66,
+    justify: true,
+    indent: true,
+    table-align: center,
+  ))
 }

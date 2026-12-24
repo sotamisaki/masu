@@ -57,11 +57,26 @@ the APIs' `settings`. `[document]` accepts the document group only.
 | `line_spacing` | length, e.g. `0.7em` |
 | `justify`, `toc`, `number_headings`, `number_equations`, `page_numbers` | boolean |
 | `toc_depth` | integer |
-| `header`, `footer` | `"left \| center \| right"` with `{title}`, `{date}`, `{page}`, `{total}` |
+| `header`, `footer` | `"left \| center \| right"` with `{title}`, `{date}`, `{section}`, `{page}`, `{total}`; `""` turns the theme's own off |
 | `table_style` | `booktabs` or `grid` |
 | `accent_color`, `text_color` | `#rrggbb` |
 | `bibliography` | `.bib` or Hayagriva `.yml` file |
 | `citation_style` (or `csl`) | built-in CSL name or `.csl` file |
+
+Some settings have no single default. When you leave them out, the theme decides
+from the language and the length of the document; when you set them, your value
+is used.
+
+| Key | Left out |
+|---|---|
+| `toc` | `report` and `specification` add contents from four pages and six headings of levels 1–2 |
+| `justify` | on for `academic` and for Japanese |
+| `line_spacing` | per theme, wider for Japanese |
+| `page_numbers` | shown once there is more than one page |
+| `header`, `footer` | per theme; a theme's header never appears on the first page |
+
+`{section}` is the number and title of the first top-level section starting on
+the page, or else of the one continuing onto it.
 
 Paths in settings are relative to the file that states them and must stay inside
 the project root.
