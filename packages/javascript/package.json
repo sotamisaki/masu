@@ -1,0 +1,24 @@
+{
+  "name": "masu",
+  "version": "0.1.0",
+  "description": "A portable, reproducible document compiler for humans and AI agents.",
+  "license": "MIT",
+  "author": "Sota Misaki",
+  "repository": { "type": "git", "url": "git+https://github.com/sotamisaki/masu.git", "directory": "packages/javascript" },
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": { ".": { "types": "./index.d.ts", "default": "./index.js" } },
+  "bin": { "masu": "bin/masu.js" },
+  "files": ["index.js", "index.d.ts", "bin", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "optionalDependencies": {
+    "masu-darwin-arm64": "0.1.0",
+    "masu-darwin-x64": "0.1.0",
+    "masu-linux-arm64": "0.1.0",
+    "masu-linux-x64": "0.1.0",
+    "masu-win32-arm64": "0.1.0",
+    "masu-win32-x64": "0.1.0"
+  },
+  "scripts": { "test": "node --test" }
+}
