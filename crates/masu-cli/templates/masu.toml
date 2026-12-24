@@ -1,0 +1,12 @@
+[document]
+source = "paper.md"
+output = "paper.pdf"
+
+[layout]
+theme = "academic"
+paper = "a4"
+columns = 1
+
+[bibliography]
+source = "references.bib"
+style = "ieee"
