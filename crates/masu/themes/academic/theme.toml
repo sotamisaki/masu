@@ -11,5 +11,5 @@ number_headings = true
 number_equations = true
 page_numbers = true
 table_style = "booktabs"
-accent_color = "#1a3f6f"
+accent_color = "#2e4560"
 text_color = "#111111"

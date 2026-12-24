@@ -10,7 +10,31 @@
 
 #let accent = rgb(cfg.accent)
 #let muted = luma(90)
-#let hairline = 0.5pt + luma(175)
+
+// Rules are thin and grey so that the text stays in front.
+#let hairline = 0.4pt + luma(185)
+#let table-rule = 0.6pt + luma(135)
+#let side-rule(paint) = (left: 0.6pt + paint)
+#let code-fill = luma(249)
+
+// Syntax colours, all dark enough to read on `code-fill` and in greyscale print.
+#let code-theme = {
+  let entry(scope, colour) = (
+    "<dict><key>scope</key><string>" + scope + "</string><key>settings</key><dict>"
+      + "<key>foreground</key><string>" + colour + "</string></dict></dict>"
+  )
+  bytes(
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>settings</key><array>"
+      + "<dict><key>settings</key><dict><key>foreground</key><string>#1c1c1c</string></dict></dict>"
+      + entry("comment", "#565b63")
+      + entry("keyword, storage", "#7d2432")
+      + entry("string", "#245a30")
+      + entry("constant", "#7a4100")
+      + entry("entity.name, support.function, support.macro, variable.function", "#24446f")
+      + entry("entity.name.type, support.type, support.class", "#4d3373")
+      + "</array></dict></plist>",
+  )
+}
 #let japanese = cfg.lang == "ja"
 
 #let task-box(done) = {
@@ -23,29 +47,31 @@
 
 #let figure-image(path, alt: none, width: auto) = image(path, alt: alt, width: width)
 
-#let thematic-break() = block(width: 100%, align(center, line(length: 30%, stroke: 0.5pt + luma(160))))
+#let thematic-break() = block(
+  width: 100%, above: 1.8em, below: 1.8em,
+  align(center, line(length: 24%, stroke: hairline)),
+)
 
+// The label and the body share one left edge, also in themes that indent paragraphs.
 #let admonition(title, body) = block(
-  width: 100%, inset: (left: 1em, y: 0.2em), stroke: (left: 2pt + accent),
-  { strong(title); parbreak(); body },
+  width: 100%, inset: (left: 1em, y: 0.25em), stroke: side-rule(accent.lighten(45%)),
+  {
+    set par(first-line-indent: 0pt)
+    block(below: 0.7em, sticky: true, text(size: 0.92em, weight: "bold", fill: accent, title))
+    body
+  },
 )
 
 #let data-table(columns: 1, align: (), header: (), ..cells) = {
-  let rule = 0.8pt + black
   if cfg.table-style == "grid" {
-    table(
-      columns: columns, align: align, stroke: hairline,
-      fill: (_, y) => if y == 0 { luma(243) },
-      table.header(..header.map(strong)),
-      ..cells,
-    )
+    table(columns: columns, align: align, stroke: hairline, table.header(..header.map(strong)), ..cells)
   } else {
     table(
       columns: columns, align: align, stroke: none,
-      table.hline(stroke: rule),
-      table.header(..header.map(strong), table.hline(stroke: 0.5pt + black)),
+      table.hline(stroke: table-rule),
+      table.header(..header.map(strong), table.hline(stroke: hairline)),
       ..cells,
-      table.hline(stroke: rule),
+      table.hline(stroke: table-rule),
     )
   }
 }
@@ -202,8 +228,9 @@
   }
   show link: it => if type(it.dest) == str { text(fill: accent, it) } else { it }
   show raw: set text(font: cfg.mono-fonts, size: 1.1em)
+  set raw(theme: code-theme)
   show raw.where(block: true): it => block(
-    width: 100%, fill: luma(246), inset: (x: 1em, y: 0.9em), above: 1.2em, below: 1.2em,
+    width: 100%, fill: code-fill, inset: (x: 1em, y: 0.9em), above: 1.2em, below: 1.2em,
     { set par(justify: false, leading: 0.6em); it },
   )
   set list(indent: 0.5em, body-indent: 0.6em, marker: ([•], [–]))
@@ -227,9 +254,12 @@
     h(if japanese { 1em } else { 0.6em })
     it.body
   }
-  set footnote.entry(separator: line(length: 25%, stroke: 0.5pt), gap: 0.65em)
+  set footnote.entry(separator: line(length: 20%, stroke: hairline), gap: 0.65em)
   set math.equation(supplement: if cfg.lang == "ja" { "式" } else { auto })
-  show quote.where(block: true): it => block(inset: (left: 1em, y: 0.2em), stroke: (left: 1.5pt + luma(170)), it.body)
+  show quote.where(block: true): it => block(
+    width: 100%, inset: (left: 1em, y: 0.25em), stroke: side-rule(luma(185)),
+    { set par(first-line-indent: 0pt); it.body },
+  )
   set bibliography(title: auto)
 
   if has-title-block {
