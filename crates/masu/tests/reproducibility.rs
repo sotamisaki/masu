@@ -106,8 +106,8 @@ fn a_manifest_cannot_point_verification_elsewhere() {
     m.sources[0].path = "../../etc/hosts".into();
     std::fs::write(&path, m.to_json()).unwrap();
     assert!(!verify(&pdf, None, false, None).unwrap().ok);
-    m.root = "sub".into();
-    std::fs::create_dir(dir.path().join("sub")).unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    m.root = format!("../{}", elsewhere.path().file_name().unwrap().to_str().unwrap());
     std::fs::write(&path, m.to_json()).unwrap();
     assert!(verify(&pdf, None, false, None).is_err());
 }

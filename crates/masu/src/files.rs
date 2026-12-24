@@ -142,11 +142,11 @@ pub fn verify(
         Some(r) => sandbox::canonical(r)?,
         None => {
             let r = sandbox::canonical(&dir.join(&manifest.root))?;
-            // A manifest may only widen access upwards from where it lives.
-            if !dir.starts_with(&r) {
+            // On its own a manifest may only name a directory above or below itself.
+            if !dir.starts_with(&r) && !r.starts_with(&dir) {
                 return Err(Error::usage(
                     "invalid-manifest",
-                    "manifest root is not an ancestor of its directory; pass --root",
+                    "the manifest's project root is elsewhere; pass --root to confirm it",
                 ));
             }
             r
