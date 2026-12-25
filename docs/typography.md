@@ -55,6 +55,32 @@ article, preposition or conjunction, and a number parted from what it counts;
 a line starting with a preposition earns a little. They order the candidates
 and forbid none. Japanese titles keep the phrase rule.
 
+## One serif family
+
+Everything the `academic` theme sets is in Libertinus Serif and Noto Serif JP:
+title, headings and their numbers, text, captions, tables, notes, references and
+drawn diagrams. Code stays in DejaVu Sans Mono. Title and headings are the Bold
+of each family; subtitle, authors, affiliations and text are Regular. Sizes and
+spacing were not changed and no rule or ground was added: with the text in the
+same family, weight and size still separate the levels on the sample pages.
+
+This reverses the earlier choice of gothic headings for Japanese, which gave a
+stronger contrast, as Japanese classes such as jsclasses do. A paper set in one
+mincho family was preferred. The cost is that a Japanese subheading stands out
+less than it did.
+
+- Japanese emphasis is marked with dots above the characters. Japanese has no
+  italic, a change to gothic would break the page, and bold already means strong
+  emphasis. The dots are drawn as one dashed line, so that the letters keep
+  their spacing and extract as written.
+- A font named in the project is used as before.
+- A line of a drawn diagram that mixes Japanese and Latin is set whole in Noto
+  Serif JP: the engine reshapes such a line in one face, and left to itself
+  picks a sans.
+- Text in your own SVG files is not touched. List a Japanese serif first in its
+  `font-family` if it mixes scripts.
+- `report`, `minimal` and `specification` keep their fonts.
+
 ## Diagrams
 
 Labels of the academic samples, measured on the finished PDF in points:
@@ -69,16 +95,32 @@ Labels of the academic samples, measured on the finished PDF in points:
 Mermaid gives every flowchart shape a large least width, which made charts wide
 and the page shrank them. Without it, and with less padding, the same manuscript
 draws narrower. A second, narrower drawing with wrapped labels is used when the
-first would print under 8 pt. The Japanese samples stay below the 8.5 to 9 pt
-aimed at: their chart is a long `LR` chain, and turning it would change what the
+first would print under 8 pt. The Japanese samples stay under the larger sizes: their chart is a long `LR` chain, and turning it would change what the
 author wrote.
+
+Labels of 8 to 9 pt are the aim and 7 pt the least. A diagram under 7 pt is
+reported, whether it was fitted to the page or given a `width`; a given width is
+never changed. The renderer, the warning, the tests and the documentation share
+that figure, less 0.005 pt for rounding: 6.99 pt is reported and 7.00 is not.
+
+## Page breaks
+
+- The explanation after an equation is measured at the width of the column it is
+  in, so language, font, inline math and code are counted as they print. Up to
+  about three and a half lines it stays with the equation; a longer one may
+  break, and the equations stay with its start.
+- A second layout, to move a short last section or to balance the last page, is
+  taken only if it has the same pages, every image at the same size, and no more
+  equations or tables that do not fit.
 
 ## Not adopted
 
 | Idea | Why not |
 |---|---|
 | New fonts | Libertinus Serif and Noto Serif JP hold up well; another face would grow the executable for a small gain |
-| Mincho bold for Japanese headings | Noto Serif JP Bold stands out too little from the text; the sans headings of Japanese classes read better |
+| One box per character for Japanese emphasis dots | the letters spread apart and spaces appeared in extracted text |
+| Holding a sentence such as 次のとおりである。 to the listing or table after it | on the Japanese two-column sample it left 205 pt of a column empty instead of 121 |
+| Splitting a short listing to fill a column | a command cut in two is harder to read than the space |
 | Another monospaced face | Source Code Pro, IBM Plex Mono and Inconsolata were compared; a smaller size solved the problem without a new dependency |
 | 10 pt or 11 pt body in one column | 10 pt lengthens the line in characters, 11 pt looks like a textbook |
 | English leading of 0.70 em | 0.66 em already gives a 14 pt pitch, looser than the 11 pt of conference styles |
@@ -98,10 +140,22 @@ margins. They receive the shared fixes only.
 
 ## Known trade-off
 
-A heading, the line introducing an equation, the equation and the first lines
-explaining it move together. In two columns this can leave a column short, as on
-the first page of the Japanese two-column sample, where about 190 pt are needed
-and 120 pt are free. Parting them would be worse.
+Things that are not split can leave a column short. Space under the columns of
+the Japanese two-column sample, measured from the lowest line of the document:
+
+| Page | Before | After |
+|---|---|---|
+| 1, right | 173 pt | 9 pt |
+| 2, right | 13 pt | 121 pt |
+| 4, right | 124 pt | 125 pt |
+
+The first page gained from letting a long explanation break. On the second, the
+listing that now follows is nine lines and is not split, so the sentence that
+introduces it ends its page. The last appendix stays whole on the final page.
+
+A sentence that introduces a block is held to it when it ends in a colon, runs
+into an equation or refers to the figure or table. One that ends in a full stop
+is not.
 
 Balancing the last page is given up where it would add a page or shrink an image
 to make room.

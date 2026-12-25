@@ -27,6 +27,10 @@ English titles break between phrases, heading depth follows the outline rather
 than the count of `#`, only an opening heading can become the title, short
 affiliations share a line, and three columns have their own defaults.
 
+The `academic` theme is set in one serif family in English and Japanese, headings
+included, and marks Japanese emphasis with dots. A front matter key written
+twice is an error.
+
 Diagram labels print near the size of the text, on grounds that hide the line
 under them; those under 7 pt are reported (`diagram-text-too-small`). Endings
 and short reference lists stay whole, a long explanation may break after its

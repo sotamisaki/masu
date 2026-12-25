@@ -35,26 +35,26 @@ differences alone do not fail verification.
 
 ## Measurements
 
-Masu 0.1.0, 2026-12-25. `scripts/reproducibility.sh` builds every example as its
-front matter asks, and a few with each built-in theme (`document--theme`). Each is built
+Masu 0.1.0, 2026-12-26. `scripts/reproducibility.sh` builds every example with
+the theme listed for it in `scripts/themes.tsv`, and a few with each built-in theme (`document--theme`). Each is built
 three times and rebuilt by `verify`; the manifest must name the expected theme,
 and a published PDF must equal the fresh one byte for byte.
 
 | Document | SHA-256 |
 |---|---|
-| `academic-english-double-paper` | `464b6711056b912d12501bf71fc45a427665bde3520f24bf772f1a52a16d9295` |
+| `academic-english-double-paper` | `4315d0c6fb4beb4115074f1e4f78be36fa5e196a7ec51300cd4085b10d9c60cd` |
 | `academic-english-single-paper` | `8865e79387d6ac4cc214cb820eaef90c49169362e91c387dfca2475cb82b7bab` |
-| `academic-japanese-double-paper` | `8a41abb714e207311827e94d2596126d1fff5d1da6d2c2028e3ed20a521c3a61` |
-| `academic-japanese-single-paper` | `1e50a1fb8d329892793e5df2cd7c7eb124a50c1f2e58e65b2cab4c24bc960189` |
-| `diagrams-diagrams` | `d19dabc5a078759ca9a82d3182d91ad128aa87e46aef93c950143da04044a4aa` |
+| `academic-japanese-double-paper` | `b69cc15b39e679bcd5ec16a28ebf9b3e40c699ee032d320f605b91ee7dab50fb` |
+| `academic-japanese-single-paper` | `dc9566d68261c93be865ba16bad095311cdd888c4d3c650cea7c21e6eb3af5d0` |
+| `diagrams-diagrams` | `9cf1c0aa6b45e9d94a5678ab6a5d8fe5efcf636de9b64e82cc8af6b4198f7948` |
 | `features-paper` | `694ac0570a932b6b235d660bc23b312f2884906372bed50d17d8fc4c53ec1380` |
-| `japanese-paper` | `f9c55c2b76c2fd01a7c103f99e0bde29aed04c0c390a35302fe2970dc0713f06` |
+| `japanese-paper` | `eafe4577dc35e5dc982c142cb6a02945f305cd1ab6bbd3c3b48eeea87dc50d35` |
 | `minimal-essay` | `b62270b39c467b1378d6d1a0eb47db517b6958e9129b7bee077b322b2fcb2c6a` |
 | `report-report` | `9f66165a86543a1cf76dbf737de3f5454038a181f6a996bcbab70af6046045e8` |
 | `specification-spec` | `fef299c13615f5bfb951bd60496153b4fe4444aeee517f041d538aa059649516` |
-| `stress-bibliography-bibliography` | `3c7ebf56244c80ba52af6d269161bf3869b983d546e523be8e8172447e84111f` |
+| `stress-bibliography-bibliography` | `fdb856b0f8e21c29cc2712e039ec7cfb8e3b22a322244d1418722661578bfbea` |
 | `stress-columns-columns` | `6290670000ec2046c7a04291b0c70a4711aa312af3b436cf93b7fddc49f28612` |
-| `stress-diagrams-diagrams` | `81a302d071748032fb3c92d0facfa26198c849cb4da6475afc45a6691d3400d5` |
+| `stress-diagrams-diagrams` | `93000d6b9922d8d42651bef09b722fa6768ffca7561aeb5201266bad1fbea856` |
 | `stress-equations-equations` | `486f7fae6576a549c494f374419b090d146445e90b303e2cd6a0689481cec42d` |
 | `stress-long-table-long-table` | `470b8e33e178dbfe2f68bc742cf9924554eca554d4b9b219a2df9c536dbffa98` |
 | `stress-long-title-long-title` | `37debaaf4d965cb6f39bb6cc00cc47e337ce6e6cff9d4149d3b5a3ab464a95c4` |
@@ -62,18 +62,18 @@ and a published PDF must equal the fresh one byte for byte.
 | `stress-names-見本 report-paper` | `a8db848d47876a5753a947523898c7769bff596eba87702a1af79b7769387570` |
 | `stress-page-breaks-page-breaks` | `bb5da25b7ac294a057d39c5ca423ef6b26fe830cd64eca54702bfffd157d2632` |
 | `title-rules-bottom` | `11ec463f12dd4c5145b046998fbda60642656c0ea45781dcf5b5fb7c85701a80` |
-| `title-rules-japanese` | `fe70df676c10b66a3688604c10b79397f3bcd4a00a3604abde39c35555de3ba6` |
+| `title-rules-japanese` | `b69ee9506bcf8c8c590dbcca555cf9b4c3fcd12ea392658a4406f13f2ad85212` |
 | `title-rules-none` | `a0076e1d839dfc5247216bc1a0299320bc5566b5d24080741027a64a8e3aabe2` |
 | `title-rules-ruled` | `4e52bf6623798d15f4940678de504bb49628a02ad1ed50182495fdcdab4cd598` |
 | `title-rules-top` | `1b7a093bd82ad6cf236311c79851c9ccf75b49eef3b8b138206b4a506d36856a` |
-| `typography-fonts-fonts` | `2c11dab396a544e62cc1db14fa64b8e1ceea0b03535f42d899b5232fc53816b6` |
+| `typography-fonts-fonts` | `2ecb5fcb1a2a71ed0f888ad20f7048d0066e5d926ec5b0be3e910bc9d4009b75` |
 | `typography-headings-headings` | `83961db1d274bc302aea52a822fad88a197d5af4b6d00b1cd1b38e93fdbe81b3` |
 | `typography-spacing-spacing` | `1448ecc3c8b1fe0542e34c26ec07fb018773c5a8716d8f526b2f42138edcb67b` |
 | `features-paper--academic` | `694ac0570a932b6b235d660bc23b312f2884906372bed50d17d8fc4c53ec1380` |
 | `features-paper--report` | `1429685c2bedba5d4b26543fa22efc03cd87e75027d4800d078142681d397b95` |
 | `features-paper--minimal` | `9f142b4c7fbafbee7701703085367ab49a2c89fe95a12830ca5508ad0c601712` |
 | `features-paper--specification` | `ca62c3c803596dc18bfa098c1142728d42c2748e663ac38dce896c23c87382d6` |
-| `japanese-paper--academic` | `f9c55c2b76c2fd01a7c103f99e0bde29aed04c0c390a35302fe2970dc0713f06` |
+| `japanese-paper--academic` | `eafe4577dc35e5dc982c142cb6a02945f305cd1ab6bbd3c3b48eeea87dc50d35` |
 | `japanese-paper--report` | `45c81de4f7a46a19872bb0c1149f25beb3309ab52ee9eeabeb4f917bb9485766` |
 | `japanese-paper--minimal` | `6dd10d0d1738c022cc9c165c51f049025c31637d1331e7ddb7e138de225e2f8f` |
 | `japanese-paper--specification` | `b4a274b27133c84fcf79f5cdc4f9126ac89336b955932a10a471bc8efed839e2` |
