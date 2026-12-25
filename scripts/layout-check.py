@@ -211,6 +211,40 @@ def darkest(bitmap, height, box):
     )
 
 
+def explanations(work):
+    """A short explanation never leaves its equation; a long one may break, but
+    only after it has started beside it. Both are judged at the column width.
+    """
+    filler = "Reproducible typesetting depends on every input being named. "
+    short = "where zqfirst is the value and zqlast its bound."
+    long = "where zqfirst is the value, " + "and each further clause adds to the explanation, " * 14 + "until zqlast."
+    for columns in (1, 2):
+        for name, explanation in (("short", short), ("long", long)):
+            parted = 0
+            for before in range(30, 75, 3):
+                markdown = f"---\ncolumns: {columns}\n---\n\n" + f"{filler * 2}\n\n" * (before // 2) + f"$$ y = x $$ {{#eq:a}}\n\n{explanation}\n"
+                places = {}
+                for number, page in enumerate(build(work, markdown)):
+                    text = page.get_textpage()
+                    for word in ("(1)", "zqfirst", "zqlast"):
+                        found = text.search(word).get_next()
+                        if found:
+                            left = text.get_charbox(found[0])[0]
+                            places[word] = (number, columns == 2 and left > page.get_width() / 2 and word != "(1)"
+                                            or columns == 2 and word == "(1)" and left > page.get_width() * 0.75)
+                case = f"{name}, {columns} columns, {before} before"
+                if len(places) != 3:
+                    problems.append(f"an equation or its explanation is lost: {case}")
+                    continue
+                if places["(1)"] != places["zqfirst"]:
+                    problems.append(f"an explanation left its equation: {case}")
+                parted += places["zqfirst"] != places["zqlast"]
+            if name == "short" and parted:
+                problems.append(f"a short explanation was broken, {columns} columns")
+            if name == "long" and not parted:
+                problems.append(f"a long explanation was never broken, {columns} columns")
+
+
 def collisions(work):
     """No line, arrowhead or frame through any letter of a diagram, no letter
     over another, none hidden, and no two shapes over one another.
@@ -611,7 +645,7 @@ def widths(work):
 
 
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, samples):
+    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, explanations, samples):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

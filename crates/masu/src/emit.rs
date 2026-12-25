@@ -73,15 +73,13 @@ fn refers_to(list: &[Inline], label: &str) -> bool {
     })
 }
 
-/// A short paragraph that reads on from the equation before it and explains it.
+/// A paragraph that reads on from the equation before it and explains it. Its
+/// length is not judged here: the theme sets it and counts the lines.
 fn explains(block: Option<&Block>) -> bool {
     let Some(Block::Paragraph(i)) = block else { return false };
     let mut text = String::new();
     plain(i, &mut text);
     let text = text.trim_start();
-    if text.chars().count() > 400 {
-        return false;
-    }
     let opens = |w: &str| {
         text.strip_prefix(w).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
     };
