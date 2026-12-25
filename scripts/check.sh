@@ -11,11 +11,7 @@ npx --yes --package typescript@5.9.3 tsc --noEmit --strict --module nodenext pac
 mkdir -p target/check
 python3 scripts/licenses.py target/check/THIRD_PARTY_LICENSES
 cargo test --workspace --locked --no-fail-fast
-cargo build --release --locked -p masu-cli
-rm -rf target/check/repro
-sh scripts/reproducibility.sh "$PWD/target/release/masu" "$PWD/examples" "$PWD/target/check/repro"
-[ -x target/check/venv/bin/python ] || python3 -m venv target/check/venv
-target/check/venv/bin/pip install --quiet pypdfium2==5.16.0
-target/check/venv/bin/python scripts/layout-check.py target/release/masu
+sh scripts/dev.sh test-repro
+sh scripts/dev.sh test-layout
 
 echo "all checks passed"
