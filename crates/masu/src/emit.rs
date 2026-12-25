@@ -5,6 +5,7 @@
 
 use crate::diagram::Rendered;
 use crate::ir::*;
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 /// A Typst string literal.
@@ -180,6 +181,18 @@ pub struct Emitter<'a> {
     pub bibliography: Option<String>,
     /// While a table is rendered, its footnotes are collected here.
     pub table_notes: Option<TableNotes>,
+    /// How deeply the block at hand is nested; 1 is the flow of the text.
+    pub depth: usize,
+    /// Tables are numbered as they are written, to name them across layouts.
+    pub table: usize,
+    /// Tables a layout found too wide for one column.
+    pub spanned: BTreeSet<usize>,
+    /// The next heading is the title of the document, not a section.
+    pub title: bool,
+    /// Source levels of the sections the text is inside of, outermost first.
+    pub sections: Vec<u8>,
+    /// Levels the title takes above the first section.
+    pub offset: usize,
 }
 
 impl Emitter<'_> {
@@ -289,6 +302,29 @@ impl Emitter<'_> {
     }
 
     pub fn blocks(&mut self, blocks: &[Block], out: &mut String) {
+        self.depth += 1;
+        self.sequence(blocks, out);
+        self.depth -= 1;
+    }
+
+    /// Where a heading stands in the outline: one below the nearest section of
+    /// a higher level, so that a level the author skipped leaves no hole in
+    /// the numbers and every depth looks the same everywhere.
+    fn outline_depth(&mut self, level: u8) -> usize {
+        if std::mem::take(&mut self.title) {
+            self.offset = 1;
+            return 1;
+        }
+        let above = self.sections.iter().take_while(|&&outer| outer < level).count();
+        // A heading inside a quote or a list opens no section of the text.
+        if self.depth == 1 {
+            self.sections.truncate(above);
+            self.sections.push(level);
+        }
+        self.offset + above + 1
+    }
+
+    fn sequence(&mut self, blocks: &[Block], out: &mut String) {
         // The index of the paragraph that closes a group of equations.
         let mut closing = None;
         for (n, block) in blocks.iter().enumerate() {
@@ -342,7 +378,8 @@ impl Emitter<'_> {
             Block::Heading { level, content, label, numbered, .. } => {
                 let numbering = if *numbered { "" } else { ", numbering: none" };
                 let body = self.content(content);
-                let _ = write!(out, "#heading(depth: {level}{numbering}){body}");
+                let depth = self.outline_depth(*level);
+                let _ = write!(out, "#heading(depth: {depth}{numbering}){body}");
                 if let Some(l) = label {
                     let _ = write!(out, " #label({})", string(l));
                 }
@@ -409,10 +446,21 @@ impl Emitter<'_> {
                     })
                     .collect();
                 let names: Vec<&str> = columns.iter().map(|c| c.0).collect();
+                // A table with a caption may move, so it may also take the width of
+                // the page: at once when it has many columns, otherwise when a
+                // first layout finds that it does not fit in one.
+                self.table += 1;
+                let movable = self.multicolumn
+                    && self.depth == 1
+                    && (caption.is_some() || label.is_some())
+                    && rows.len() <= 25;
+                let spans = movable && (aligns.len() >= 5 || self.spanned.contains(&self.table));
                 let mut table = format!(
-                    "data-table(columns: {}, align: ({},), header: (",
+                    "data-table(columns: {}, align: ({},), key: {}, spannable: {}, header: (",
                     aligns.len(),
-                    names.join(", ")
+                    names.join(", "),
+                    self.table,
+                    movable && !spans
                 );
                 self.table_notes = Some(TableNotes::default());
                 for cell in header {
@@ -452,11 +500,7 @@ impl Emitter<'_> {
                 } else {
                     let caption =
                         caption.as_ref().map_or(String::new(), |c| format!(", caption: {}", self.content(c)));
-                    let span = if self.multicolumn && aligns.len() >= 5 && rows.len() <= 25 {
-                        ", placement: auto, scope: \"parent\""
-                    } else {
-                        ""
-                    };
+                    let span = if spans { ", placement: auto, scope: \"parent\"" } else { "" };
                     let _ = write!(out, "#figure(kind: table{span}{caption}, {table})");
                     if let Some(l) = label {
                         let _ = write!(out, " #label({})", string(l));
@@ -542,6 +586,12 @@ mod tests {
             multicolumn: false,
             bibliography: None,
             table_notes: None,
+            depth: 0,
+            table: 0,
+            spanned: Default::default(),
+            title: false,
+            sections: Vec::new(),
+            offset: 0,
         }
         .inlines(&list, &mut out);
         out
@@ -552,6 +602,28 @@ mod tests {
         assert_eq!(emit("日本", "語"), "#\"日本\";#\"語\";");
         assert_eq!(emit("end", "start"), "#\"end\";#\" \";#\"start\";");
         assert_eq!(emit("日本", "English"), "#\"日本\";#\" \";#\"English\";");
+    }
+
+    #[test]
+    fn heading_depth_follows_the_outline_not_the_marks() {
+        let heading = |level| Block::Heading {
+            level,
+            content: Vec::new(),
+            anchor: String::new(),
+            label: None,
+            numbered: true,
+        };
+        let depths = |blocks: &[Block]| {
+            let out = render(blocks);
+            out.split("depth: ").skip(1).map(|s| s[..1].parse::<u8>().unwrap()).collect::<Vec<_>>()
+        };
+        // A skipped level leaves no hole, and later sections agree with it.
+        let jumps = [2, 4, 2, 3, 2, 4, 3].map(heading);
+        assert_eq!(depths(&jumps), [1, 2, 1, 2, 1, 2, 2]);
+        assert_eq!(depths(&[3, 2, 3].map(heading)), [1, 1, 2]);
+        // A heading inside a quote opens no section of the text.
+        let quoted = [heading(1), Block::Quote(vec![heading(4)]), heading(3)];
+        assert_eq!(depths(&quoted), [1, 2, 2]);
     }
 
     #[test]
@@ -585,6 +657,12 @@ mod tests {
             multicolumn: false,
             bibliography: None,
             table_notes: None,
+            depth: 0,
+            table: 0,
+            spanned: Default::default(),
+            title: false,
+            sections: Vec::new(),
+            offset: 0,
         }
         .blocks(&blocks, &mut out);
         assert!(out.starts_with("#lead-in(indented: false, after-heading: false)["), "{out}");
@@ -602,6 +680,12 @@ mod tests {
             multicolumn: false,
             bibliography: None,
             table_notes: None,
+            depth: 0,
+            table: 0,
+            spanned: Default::default(),
+            title: false,
+            sections: Vec::new(),
+            offset: 0,
         }
         .blocks(blocks, &mut out);
         out

@@ -12,7 +12,10 @@ Needs `pypdfium2`. The checks:
 - Japanese text at varying offsets: no line starts or ends where it must not;
 - headings: the highest level used looks like a first level, and the further
   lines of a wrapped heading start under its first letter;
-- two columns: a wide diagram spans both.
+- two columns: a wide diagram spans both;
+- tables of long names: nothing leaves the text block and no text is lost;
+- titles: broken between phrases, and taken only from a heading that opens;
+- code in notes and tables: never under 7pt.
 """
 import re
 import subprocess
@@ -204,8 +207,83 @@ def spanning(work):
         problems.append("a wide diagram was held in one column")
 
 
+def lines_of(page):
+    return [l.strip() for l in page.get_textpage().get_text_range().splitlines() if l.strip()]
+
+
+def inside_the_page(work):
+    """Nothing is printed outside the text block, however a table is filled."""
+    cells = {
+        "address": "https://example.org/a/very/long/path/that/never/ends/index.html",
+        "name": "`configuration_manager_factory_instance_provider`",
+        "digest": "0123456789abcdef" * 4,
+        "word": "Internationalization",
+        "japanese": "再現性の測定結果",
+    }
+    for name, cell in cells.items():
+        for columns, width in ((1, 4), (2, 3), (3, 3)):
+            row = "|" + f" {cell} |" * width + "\n"
+            (work / "a.md").write_text(f"---\ncolumns: {columns}\n---\n\n{row}|{' --- |' * width}\n{row}")
+            run = subprocess.run([MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True, text=True)
+            if run.returncode:
+                sys.exit(run.stderr)
+            if "table-too-wide" in run.stderr:
+                continue
+            page = pdfium.PdfDocument((work / "a.pdf").read_bytes())[0]
+            text = page.get_textpage()
+            boxes = [text.get_charbox(i) for i in range(text.count_chars()) if not text.get_text_range(i, 1).isspace()]
+            if min(b[0] for b in boxes) < 40 or max(b[2] for b in boxes) > page.get_width() - 40:
+                problems.append(f"a table of {name}s leaves the text block in {columns} columns")
+            found = re.sub(r"\s", "", text.get_text_range())
+            if found.count(cell.strip("`").replace("-", "")) < 2 * width and name != "word":
+                problems.append(f"text of a table of {name}s is missing in {columns} columns")
+
+
+def titles(work):
+    """Titles break where they read best, and only a heading that opens a document is one."""
+    title = "Design and Evaluation of a Deterministic Typesetting Pipeline for Reproducible Research Documents"
+    lines = lines_of(build(work, f"---\ntitle: {title}\n---\n\nx\n")[0])
+    expected = [
+        "Design and Evaluation",
+        "of a Deterministic Typesetting Pipeline",
+        "for Reproducible Research Documents",
+    ]
+    if lines[:3] != expected:
+        problems.append(f"title breaks as {lines[:3]}")
+    japanese = "再現可能な文書生成における組版の設計と、長期的な保守に関する評価"
+    lines = lines_of(build(work, f"---\ntitle: {japanese}\nlanguage: ja\n---\n\nx\n")[0])
+    if any(l[0] in NO_START for l in lines) or "".join(lines[:-1]) != japanese:
+        problems.append(f"Japanese title breaks as {lines}")
+
+    late = lines_of(build(work, "An introduction.\n\n# Main Results\n\n## Evaluation\n")[0])
+    if not any(re.match(r"1\s*Main Results", l) for l in late):
+        problems.append(f"a heading after text became the title: {late}")
+    jumps = lines_of(build(work, "## Intro\n\n#### Background\n\n## Method\n\n### Setup\n")[0])
+    numbers = [l.split()[0] for l in jumps if l[0].isdigit() and " " in l]
+    if numbers != ["1", "1.1", "2", "2.1"]:
+        problems.append(f"skipped levels are numbered {numbers}")
+
+
+def small_type(work):
+    """Code in notes and tables stays legible, and notes stay on their page."""
+    markdown = (
+        "---\ncolumns: 2\n---\n\n" + "Filler text for a page. " * 40 + "\n\n"
+        "Marked.[^n]\n\n[^n]: A note with `noteword` in it.\n\n"
+        "| A | B |\n|--|--|\n| `cellword` | x[^t] |\n\n[^t]: With `tableword`.\n"
+    )
+    page = build(work, markdown)[0]
+    text = page.get_textpage()
+    content = text.get_text_range()
+    for word in ("noteword", "cellword", "tableword"):
+        at = content.find(word)
+        if at < 0:
+            problems.append(f"{word} is not on the first page")
+        elif pdfium.raw.FPDFText_GetFontSize(text, at + 1) < 6.99:
+            problems.append(f"{word} is set under 7pt")
+
+
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, fits, headers, balance, kinsoku, headings, spanning):
+    for check in (tables, keeping, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, small_type):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

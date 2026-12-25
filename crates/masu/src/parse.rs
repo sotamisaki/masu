@@ -256,7 +256,8 @@ impl<'c, 'a> Builder<'c, 'a> {
                 let (id, classes, _) = attr(node);
                 let content = self.inlines(node);
                 let text = plain_text(&content);
-                if level == 1 && self.first_heading.is_none() {
+                // Only a heading that opens the document can name it.
+                if level == 1 && self.depth == 1 && out.iter().all(|b| matches!(b, Block::PageBreak)) {
                     self.first_heading = Some(text.clone());
                 }
                 let base = slug(&text);

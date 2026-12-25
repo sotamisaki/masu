@@ -46,6 +46,8 @@ pub struct Theme {
     pub defaults: Settings,
     /// `[two_columns]` of `theme.toml`: defaults that apply to narrow columns.
     pub two_columns: Settings,
+    /// `[three_columns]`, for three columns; without it, `[two_columns]` applies.
+    pub three_columns: Option<Settings>,
 }
 
 impl Theme {
@@ -58,16 +60,20 @@ impl Theme {
     }
 }
 
-/// The settings of a `theme.toml`, and those of its `[two_columns]` table.
-fn defaults(text: &str, file: &str, warnings: &mut Vec<Diagnostic>) -> Result<(Settings, Settings)> {
+/// The settings of a `theme.toml`, and those of its tables for columns.
+type Defaults = (Settings, Settings, Option<Settings>);
+
+fn defaults(text: &str, file: &str, warnings: &mut Vec<Diagnostic>) -> Result<Defaults> {
     let mut table: toml::Table = toml::from_str(text)
         .map_err(|e| Error::usage("invalid-theme", format!("{file}: {}", e.message())))?;
-    let two_columns = match table.remove("two_columns") {
-        Some(toml::Value::Table(t)) => settings(t, file, warnings)?,
-        Some(_) => return Err(Error::usage("invalid-theme", format!("{file}: `two_columns` is a table"))),
-        None => Settings::default(),
+    let mut columns = |name: &str, warnings: &mut Vec<Diagnostic>| match table.remove(name) {
+        Some(toml::Value::Table(t)) => settings(t, file, warnings).map(Some),
+        Some(_) => Err(Error::usage("invalid-theme", format!("{file}: `{name}` is a table"))),
+        None => Ok(None),
     };
-    Ok((settings(table, file, warnings)?, two_columns))
+    let two = columns("two_columns", warnings)?.unwrap_or_default();
+    let three = columns("three_columns", warnings)?;
+    Ok((settings(table, file, warnings)?, two, three))
 }
 
 fn settings(table: toml::Table, file: &str, warnings: &mut Vec<Diagnostic>) -> Result<Settings> {
@@ -85,12 +91,13 @@ fn settings(table: toml::Table, file: &str, warnings: &mut Vec<Diagnostic>) -> R
 /// `name` is a built-in name or the absolute path of a theme directory.
 pub fn load(name: &str, root: &Path, warnings: &mut Vec<Diagnostic>) -> Result<Theme> {
     if let Some((n, _, typ, toml)) = BUILTIN.iter().find(|t| t.0 == name) {
-        let (defaults, two_columns) = defaults(toml, "theme.toml", warnings)?;
+        let (defaults, two_columns, three_columns) = defaults(toml, "theme.toml", warnings)?;
         return Ok(Theme {
             name: n.to_string(),
             files: BTreeMap::from([("theme.typ".into(), typ.as_bytes().to_vec())]),
             defaults,
             two_columns,
+            three_columns,
         });
     }
     let unknown = || {
@@ -129,9 +136,10 @@ pub fn load(name: &str, root: &Path, warnings: &mut Vec<Diagnostic>) -> Result<T
     if !files.contains_key("theme.typ") {
         return Err(unknown());
     }
-    let (defaults, two_columns) = match files.get("theme.toml") {
+    let (defaults, two_columns, three_columns) = match files.get("theme.toml") {
         Some(d) => defaults(&String::from_utf8_lossy(d), "theme.toml", warnings)?,
         None => Default::default(),
     };
-    Ok(Theme { name: sandbox::relative(root, &dir), files, defaults, two_columns })
+    let name = sandbox::relative(root, &dir);
+    Ok(Theme { name, files, defaults, two_columns, three_columns })
 }

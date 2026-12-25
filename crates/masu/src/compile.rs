@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use typst::foundations::{Bytes, Datetime, Smart};
-use typst::introspection::Introspector;
+use typst::introspection::{Introspector, MetadataElem};
 
 const MAX_PAGES: usize = 5000;
 
@@ -252,6 +252,32 @@ fn typeset(
     best
 }
 
+/// How many level-1 headings there are, wherever they stand.
+fn top_headings(blocks: &[Block]) -> usize {
+    blocks
+        .iter()
+        .map(|b| match b {
+            Block::Heading { level, .. } => usize::from(*level == 1),
+            Block::Quote(b) | Block::Alert { blocks: b, .. } => top_headings(b),
+            Block::List { items, .. } => items.iter().map(|i| top_headings(&i.blocks)).sum(),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The invisible marks the theme left under `label`, each with the number it
+/// carries, if it carries one.
+fn marked(document: &typst_layout::PagedDocument, label: &str) -> Vec<Option<usize>> {
+    document
+        .introspector()
+        .query_labelled()
+        .iter()
+        .filter(|c| c.label().is_some_and(|l| l.resolve().as_str() == label))
+        .map(|c| c.to_packed::<MetadataElem>().and_then(|m| m.value.clone().cast::<i64>().ok()))
+        .map(|n| n.and_then(|n| usize::try_from(n).ok()))
+        .collect()
+}
+
 fn check_glyphs(texts: &[&str], files: &[fonts::FontFile]) -> Result<()> {
     let mut chars: BTreeSet<char> = texts.iter().flat_map(|t| t.chars()).collect();
     chars.retain(|c| {
@@ -381,8 +407,10 @@ fn compile_inner(request: &Request) -> Result<Output> {
     merged.overlay(&overrides);
     let theme = theme::load(merged.theme.as_deref().unwrap_or("academic"), &root, &mut warnings)?;
     let mut s = theme.defaults.clone();
-    if merged.columns.or(s.columns).is_some_and(|c| c > 1) {
-        s.overlay(&theme.two_columns);
+    match merged.columns.or(s.columns) {
+        Some(2) => s.overlay(&theme.two_columns),
+        Some(c) if c > 2 => s.overlay(theme.three_columns.as_ref().unwrap_or(&theme.two_columns)),
+        _ => {}
     }
     s.overlay(&merged);
 
@@ -590,6 +618,13 @@ fn compile_inner(request: &Request) -> Result<Output> {
         multicolumn: columns > 1,
         bibliography: None,
         table_notes: None,
+        // The abstract is part of the title block: nothing in it moves.
+        depth: 1,
+        table: 0,
+        spanned: BTreeSet::new(),
+        title: false,
+        sections: Vec::new(),
+        offset: 0,
     };
     let abstract_content = match &abstract_parsed {
         Some(a) => {
@@ -601,21 +636,16 @@ fn compile_inner(request: &Request) -> Result<Output> {
         None => "none".into(),
     };
     let keywords = s.keywords.clone().unwrap_or_default();
-    // The look of a heading follows its rank among the levels used.
-    let levels: BTreeSet<u8> = document
-        .blocks
-        .iter()
-        .filter_map(|b| match b {
-            Block::Heading { level, .. } => Some(*level),
-            _ => None,
-        })
-        .collect();
+    // Without a title in the metadata, a single top-level heading that opens
+    // the document is its title.
+    let lone_title =
+        s.title.is_none() && document.first_heading.is_some() && top_headings(&document.blocks) == 1;
     let mut config_typ = String::from("#let cfg = (\n");
     for (k, v) in cfg {
         config_typ.push_str(&format!("  {k}: {v},\n"));
     }
     config_typ.push_str(&format!(
-        ")\n#let meta = (\n  title: {},\n  subtitle: {},\n  authors: {},\n  affiliations: {},\n  date: {},\n  doi: {},\n  keywords: {},\n  abstract: {},\n  heading-levels: {},\n)\n",
+        ")\n#let meta = (\n  title: {},\n  subtitle: {},\n  authors: {},\n  affiliations: {},\n  date: {},\n  doi: {},\n  keywords: {},\n  abstract: {},\n  lone-title: {},\n)\n",
         opt(&s.title),
         opt(&s.subtitle),
         array(authors),
@@ -624,7 +654,7 @@ fn compile_inner(request: &Request) -> Result<Output> {
         opt(&s.doi),
         array(keywords.iter().map(|k| string(k))),
         abstract_content,
-        array(levels.iter().map(u8::to_string)),
+        lone_title,
     ));
 
     let title = s.title.clone().or_else(|| document.first_heading.clone());
@@ -639,19 +669,29 @@ fn compile_inner(request: &Request) -> Result<Output> {
         None if request.source_date_epoch.is_some() => "auto".into(),
         None => "none".into(),
     };
-    let mut body = String::new();
-    emitter.bibliography = bibliography;
-    emitter.blocks(&document.blocks, &mut body);
-    if let Some(rest) = emitter.bibliography.take() {
-        body.push_str(&rest);
-        body.push('\n');
-    }
-    let main = format!(
-        "#import \"/common.typ\": *\n#import \"/theme/theme.typ\": *\n#set document(title: {}, author: {}, keywords: {}, date: {date})\n#show: theme\n{body}",
-        opt(&title),
-        array(s.authors.iter().flatten().map(|a| string(&a.name))),
-        array(keywords.iter().map(|k| string(k))),
-    );
+    let author_names = array(s.authors.iter().flatten().map(|a| string(&a.name)));
+    let abstract_tables = emitter.table;
+    let mut emit_main = |spanned: BTreeSet<usize>| {
+        emitter.depth = 0;
+        emitter.table = abstract_tables;
+        emitter.spanned = spanned;
+        emitter.title = lone_title;
+        emitter.sections.clear();
+        emitter.offset = 0;
+        emitter.bibliography = bibliography.clone();
+        let mut body = String::new();
+        emitter.blocks(&document.blocks, &mut body);
+        if let Some(rest) = emitter.bibliography.take() {
+            body.push_str(&rest);
+            body.push('\n');
+        }
+        format!(
+            "#import \"/common.typ\": *\n#import \"/theme/theme.typ\": *\n#set document(title: {}, author: {author_names}, keywords: {}, date: {date})\n#show: theme\n{body}",
+            opt(&title),
+            array(keywords.iter().map(|k| string(k))),
+        )
+    };
+    let main = emit_main(BTreeSet::new());
 
     let mut drawn: Vec<&str> = vec![&main, &config_typ, &bib_text];
     drawn.extend(diagrams.iter().map(|d| d.svg.as_str()));
@@ -676,16 +716,22 @@ fn compile_inner(request: &Request) -> Result<Output> {
         Some(e) => Some(from_epoch(e).ok_or_else(|| usage("SOURCE_DATE_EPOCH is out of range"))?),
         None => None,
     };
-    let fonts_list = font_files.iter().flat_map(|f| f.fonts.clone()).collect();
+    let fonts_list: Vec<typst::text::Font> = font_files.iter().flat_map(|f| f.fonts.clone()).collect();
     let balance = columns > 1 && s.balance_columns.unwrap_or(true);
-    let result = typeset(files, fonts_list, timestamp, &config_typ, balance);
+    let mut result = typeset(files.clone(), fonts_list.clone(), timestamp, &config_typ, balance);
+    // Tables that only fit across the page are moved there, and laid out again.
+    let spanned: BTreeSet<usize> = result
+        .output
+        .as_ref()
+        .map_or_else(|_| BTreeSet::new(), |d| marked(d, "masu-table-span").into_iter().flatten().collect());
+    if !spanned.is_empty() {
+        let main = emit_main(spanned);
+        files.insert("/main.typ".into(), Bytes::from_string(main));
+        result = typeset(files, fonts_list, timestamp, &config_typ, balance);
+    }
     if let Ok(document) = &result.output {
-        let wide = document
-            .introspector()
-            .query_labelled()
-            .iter()
-            .filter(|c| c.label().is_some_and(|l| l.resolve().as_str() == "masu-wide-equation"))
-            .count();
+        let count = |label| marked(document, label).len();
+        let wide = count("masu-wide-equation");
         if wide > 0 {
             warnings.push(
                 Diagnostic::warning(
@@ -693,6 +739,28 @@ fn compile_inner(request: &Request) -> Result<Output> {
                     format!("{wide} equation(s) do not fit the line even at 70% of the text size"),
                 )
                 .hint("break them with `aligned` or `split`, or use fewer columns"),
+            );
+        }
+        let split = count("masu-table-split");
+        if split > 0 {
+            warnings.push(
+                Diagnostic::warning(
+                    "table-cell-overflow",
+                    format!("{split} table(s) have names too long for their cell; they are broken mid-word"),
+                )
+                .hint("shorten them, use fewer columns, or give the table a caption so that it can span"),
+            );
+        }
+        let wide = count("masu-table-wide");
+        if wide > 0 {
+            warnings.push(
+                Diagnostic::warning(
+                    "table-too-wide",
+                    format!(
+                        "{wide} table(s) do not fit even at the smallest size; cells run into each other"
+                    ),
+                )
+                .hint("split the table, drop columns, or use a landscape page"),
             );
         }
     }

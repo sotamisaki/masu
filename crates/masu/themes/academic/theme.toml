@@ -14,3 +14,8 @@ text_color = "#111111"
 [two_columns]
 margin = "23mm 22mm 25mm"
 font_size = "10pt"
+
+# Three need narrower margins and smaller type to hold a readable line.
+[three_columns]
+margin = "20mm 15mm 22mm"
+font_size = "9pt"

@@ -174,6 +174,78 @@
   block(width: high, body)
 })
 
+// A title in Latin script is broken where it reads best, not only where the
+// lines come out most even. The number of lines stays what the engine would
+// use; among the ways to fill them, each is charged for uneven lines, a short
+// last line, and words parted from what they belong to. Nothing is forbidden,
+// only dearer. A line break the author wrote is kept.
+#let weak-ends = ("a", "an", "the")
+#let linking-ends = ("of", "for", "and", "or", "in", "on", "to", "with", "from", "by", "at", "as", "via", "vs.", "into", "over", "under", "between")
+
+#let break-cost(words, from, to) = {
+  let last = lower(words.at(to - 1))
+  if to == words.len() { return 0 }
+  let next = words.at(to)
+  let cost = 0
+  if weak-ends.contains(last) { cost += 0.15 }
+  if linking-ends.contains(last) { cost += 0.07 }
+  // A number and the unit or noun it counts.
+  if last.match(regex("[0-9]$")) != none and next.match(regex("^\\p{Ll}")) != none { cost += 0.1 }
+  if next.match(regex("^[-–—&+/]")) != none { cost += 0.08 }
+  // A line that opens a phrase reads on from the one before.
+  if linking-ends.contains(lower(next)) { cost -= 0.05 }
+  if last.match(regex("[:;,.?!—]$")) != none { cost -= 0.04 }
+  cost
+}
+
+#let title-lines(text, room) = {
+  let words = text.split(regex("[ \t]+")).filter(w => w != "")
+  let n = words.len()
+  if n < 2 { return text }
+  let widths = words.map(w => measure([#w]).width / 1pt)
+  let space = (measure([x x]).width - measure([xx]).width) / 1pt
+  let room = room / 1pt
+  if widths.any(w => w > room) { return none }
+  // Fewest lines, filling each in turn.
+  let (lines, used) = (1, 0)
+  for w in widths {
+    if used > 0 and used + space + w > room { lines += 1; used = w } else { used += w + if used > 0 { space } else { 0 } }
+  }
+  if lines == 1 { return words.join(" ") }
+  let mean = (widths.sum() + space * (n - lines)) / lines
+  // best.at(i): cheapest way to set the words from i on in `k` lines.
+  let best = range(n + 1).map(i => if i == n { (0, ()) } else { none })
+  for k in range(1, lines + 1) {
+    best = range(n + 1).map(i => {
+      let found = none
+      let length = -space
+      for j in range(i + 1, n + 1) {
+        length += space + widths.at(j - 1)
+        if length > room { break }
+        let rest = best.at(j)
+        if rest == none { continue }
+        let short = if j == n and length < mean * 0.6 { 0.2 } else { 0 }
+        let cost = rest.first() + calc.pow((length - mean) / room, 2) + short + break-cost(words, i, j)
+        if found == none or cost < found.first() { found = (cost, ((i, j),) + rest.last()) }
+      }
+      found
+    })
+  }
+  if best.first() == none { return none }
+  best.first().last().map(((i, j)) => words.slice(i, j).join(" ")).join(linebreak())
+}
+
+// A title or subtitle given as words.
+#let titled(text) = {
+  let han = regex("[\p{Han}\p{Hiragana}\p{Katakana}]")
+  text.trim().split("\n").map(part => if part.contains(han) { balanced(part) } else {
+    layout(area => {
+      let set-out = title-lines(part, area.width)
+      if set-out == none { balanced(part) } else { set-out }
+    })
+  }).join(linebreak())
+}
+
 // The words of some content, for places that hold a single line,
 // and for measuring.
 #let words(it) = {
@@ -186,6 +258,8 @@
   else { "…" }
 }
 
+// The smallest code is set, whatever it stands in.
+#let code-floor = 7pt
 #let table-size = if cfg.columns > 1 { 0.86em } else { 0.93em }
 
 // A note in a table is lettered and stays under the table, apart from the
@@ -212,6 +286,36 @@
   else if it.has("children") { it.children.map(unbreakable).join(default: ()) }
   else if it.has("body") { unbreakable(it.body) }
   else { () }
+}
+
+// Cells of a squeezed table may also be broken inside long names: after the
+// punctuation of identifiers and addresses, and, when even that is not enough,
+// every few characters. Boxes side by side give the line a place to break
+// without adding anything to the text.
+#let pieces(token, hard) = {
+  if token.clusters().len() < 10 { return (token,) }
+  let parts = token.matches(regex("[^_/.?&=:#\-]*[_/.?&=:#\-]+|[^_/.?&=:#\-]+")).map(m => m.text)
+  if not hard { return parts }
+  parts.map(part => {
+    let letters = part.clusters()
+    // Words are hyphenated by the engine instead.
+    if letters.len() < 10 or part.match(regex("^\p{Latin}+[.,;:]?$")) != none { return (part,) }
+    range(0, letters.len(), step: 4).map(i => letters.slice(i, calc.min(i + 4, letters.len())).join())
+  }).flatten()
+}
+
+#let breakable(it, hard) = {
+  let split(text, make) = text.matches(regex("[!-~]+|[^!-~]+")).map(m => {
+    let parts = if m.text.match(regex("^[!-~]+$")) == none { (m.text,) } else { pieces(m.text, hard) }
+    if parts.len() == 1 { make(parts.first()) } else { parts.map(p => box(make(p))).join() }
+  }).join()
+  if type(it) == str { split(it, t => t) }
+  else if it.func() == raw { if it.at("block", default: false) { it } else { split(it.text, t => raw(t)) } }
+  else if it.func() in (strong, emph) { (it.func())(breakable(it.body, hard)) }
+  else if it.func() == link { link(it.dest, breakable(it.body, hard)) }
+  else if it.func() == text { split(it.text, t => t) }
+  else if it.has("children") { it.children.map(c => breakable(c, hard)).join() }
+  else { it }
 }
 
 // Column widths for a table that does not fit on one line per row: columns that
@@ -244,15 +348,21 @@
 // single row is left behind at a break. A column of no width holds them.
 // (A "continued" label is not possible: context in a repeated header makes the
 // layout engine drop rows.)
-#let data-table(columns: 1, align: (), header: (), notes: (), ..cells) = layout(area => {
+//
+// A table too wide for its place is, in turn: padded less, broken inside long
+// names, set a little smaller (never under 82%, nor under 7pt), spanned over
+// the columns of the page (`spannable`: the caller can do that), broken inside
+// any long token, and at last reported.
+#let data-table(columns: 1, align: (), header: (), notes: (), key: 0, spannable: false, ..cells) = layout(area => {
   let cells = cells.pos()
   let rows = int(cells.len() / columns)
   let booktabs = cfg.table-style != "grid"
   let outer = 0.2em
-  let inner = if cfg.columns > 1 { 0.5em } else { 0.8em }
+  let usual = if cfg.columns > 1 { 0.5em } else { 0.8em }
+  let tight = 0.35em
   // Without vertical rules the outer padding goes, and the table shares the
   // left edge of the text.
-  let inset(lead) = (x, y) => if x < lead { 0pt } else {
+  let inset(lead, inner) = (x, y) => if x < lead { 0pt } else {
     (
       left: if booktabs and x == lead { outer } else { inner },
       right: if booktabs and x == columns + lead - 1 { outer } else { inner },
@@ -262,36 +372,66 @@
 
   // What each column would take on one line, and its longest unbreakable word.
   let sized(body) = measure(text(size: table-size, number-width: "tabular", body)).width
-  let padding(i) = measure(text(size: table-size, {
+  let padding(i, inner) = measure(text(size: table-size, {
     box(width: if booktabs and i == 0 { outer } else { inner })
     box(width: if booktabs and i == columns - 1 { outer } else { inner })
   })).width + 0.5pt
-  let column(i) = (strong(header.at(i)),) + range(rows).map(r => cells.at(r * columns + i))
-  let natural = range(columns).map(i => calc.max(..column(i).map(sized)) + padding(i))
-  // Japanese may break anywhere, but not gladly inside a word: a column is
-  // not narrowed below a phrase of up to eight characters (six if need be),
-  // nor below four characters in any case.
-  let narrowest(cap) = range(columns).map(i => {
-    let widest = column(i).map(cell => {
-      let text = words(cell)
-      let japanese = text.contains(regex("[\p{Han}\p{Hiragana}\p{Katakana}]"))
-      let floor = if japanese { sized([漢字漢字]) } else { 0pt }
-      if japanese and cap > 0 {
-        let held = text.matches(phrase).map(m => sized([#m.text]))
-        floor = calc.max(floor, calc.min(sized([漢] * cap), calc.max(0pt, ..held)))
-      }
-      calc.max(floor, ..unbreakable(cell).map(sized))
+  // `step` 0 leaves the cells as they are, 1 pads them less, 2 also breaks
+  // names, 3 breaks any long token and lets long words be hyphenated.
+  let fit(step) = {
+    let inner = if step == 0 { usual } else { tight }
+    let adapt(cell) = if step < 2 { cell } else { breakable(cell, step == 3) }
+    let header = header.map(adapt)
+    let cells = cells.map(adapt)
+    let column(i) = (strong(header.at(i)),) + range(rows).map(r => cells.at(r * columns + i))
+    let natural = range(columns).map(i => calc.max(..column(i).map(sized)) + padding(i, inner))
+    // Japanese may break anywhere, but not gladly inside a word: a column is
+    // not narrowed below a phrase of up to eight characters (six if need be),
+    // nor below four characters unless the table is squeezed.
+    let narrowest(cap) = range(columns).map(i => {
+      let widest = column(i).map(cell => {
+        let text = words(cell)
+        let japanese = text.contains(regex("[\p{Han}\p{Hiragana}\p{Katakana}]"))
+        let floor = if japanese { sized(if step < 2 { [漢字漢字] } else { [漢字] }) } else { 0pt }
+        if japanese and cap > 0 {
+          let held = text.matches(phrase).map(m => sized([#m.text]))
+          floor = calc.max(floor, calc.min(sized([漢] * cap), calc.max(0pt, ..held)))
+        }
+        calc.max(floor, ..unbreakable(cell).map(piece => {
+          let long = step == 3 and words(piece).match(regex("^\p{Latin}{10,}[.,;:]?$")) != none
+          sized(piece) * if long { 0.55 } else { 1 }
+        }))
+      })
+      calc.min(natural.at(i), calc.max(..widest) + padding(i, inner))
     })
-    calc.min(natural.at(i), calc.max(..widest) + padding(i))
-  })
-  let least = narrowest(8)
-  for cap in (6, 0) {
-    if least.sum() > area.width { least = narrowest(cap) }
+    let least = narrowest(8)
+    for cap in (6, 0) {
+      if least.sum() > area.width { least = narrowest(cap) }
+    }
+    (step: step, inner: inner, header: header, cells: cells, natural: natural, least: least)
   }
+
+  // Text is never set below this share of the table's size.
+  let smallest = calc.max(0.82, 7pt / measure(line(length: table-size)).width)
+  let found = fit(0)
+  for step in (1, 2) {
+    if found.least.sum() > area.width { found = fit(step) }
+  }
+  let span = false
+  if found.least.sum() * smallest > area.width {
+    span = spannable
+    found = fit(3)
+  }
+  let (inner, natural, least) = (found.inner, found.natural, found.least)
+  // Whether any name had to be cut where nothing divides it.
+  let split = found.step == 3 and (header + cells).any(c => breakable(c, true) != breakable(c, false))
+  let header = found.header
+  let cells = found.cells
+  let impossible = least.sum() * smallest > area.width
 
   // Rows are only held together when they are low enough to share a page.
   let tall(r) = calc.max(..range(columns).map(i => {
-    let width = calc.min(natural.at(i), area.width / columns) - padding(i)
+    let width = calc.min(natural.at(i), area.width / columns) - padding(i, inner)
     measure(block(width: calc.max(width, 1em.to-absolute()), text(size: table-size, cells.at(r * columns + i)))).height
   }))
   let guard = rows >= 4 and (0, rows - 2).all(r => tall(r) + tall(r + 1) <= area.height * 0.4)
@@ -322,7 +462,7 @@
       ),)
     }
     let shape = (
-      columns: (0pt,) * lead + widths, align: (left,) * lead + align, inset: inset(lead),
+      columns: (0pt,) * lead + widths, align: (left,) * lead + align, inset: inset(lead, inner),
       stroke: if booktabs { none } else { hairline },
     )
     table(
@@ -341,9 +481,10 @@
   let widths = (auto,) * columns
   // A table whose columns cannot be narrowed enough is set a little smaller
   // rather than running into the margin.
-  let scale = if least.sum() > room { calc.max(0.82, room / least.sum()) } else { 1 }
-  if scale < 1 {
-    widths = least.map(w => w * scale)
+  let scale = if least.sum() > room { calc.max(smallest, room / least.sum()) } else { 1 }
+  if least.sum() > room {
+    // When nothing helps, the columns share the line and the build says so.
+    widths = least.map(w => w * (room / least.sum()))
   } else if total > room {
     let height(w) = measure(block(width: room, text(size: table-size, number-width: "tabular", make(w)))).height
     // The engine's own widths share the room evenly among the wide columns.
@@ -363,21 +504,20 @@
     let grow = calc.max(1, calc.min(room, size * 18) / total)
     widths = natural.map(w => w * grow)
   }
-  let result = text(size: scale * 1em, make(widths))
+  let result = text(size: scale * 1em, {
+    if found.step == 3 { set text(hyphenate: true); make(widths) } else { make(widths) }
+  })
+  // Said here, where it is known, and collected after typesetting.
+  if span [#metadata(key) <masu-table-span>]
+  if impossible [#metadata(key) <masu-table-wide>] else if split [#metadata(key) <masu-table-split>]
   // A short table is read as one piece, if a page holds it with room to spare.
   if rows <= 12 { keep-together(result, share: 0.8) } else { result }
 })
 
 // Without a title in the metadata, a single top-level heading that opens the
-// document is its title.
-#let lone-title() = {
-  if meta.title != none { return false }
-  let all = query(heading)
-  all.len() > 0 and all.first().level == 1 and all.filter(h => h.level == 1).len() == 1
-}
-
-// The heading levels of the text, highest first. A title is not one of them.
-#let body-levels() = if lone-title() { meta.heading-levels.filter(l => l > 1) } else { meta.heading-levels }
+// document is its title. Sections then start one level down.
+#let lone-title() = meta.lone-title
+#let first-level = if meta.lone-title { 2 } else { 1 }
 
 // ---------------------------------------------------------------------------
 // Running header and footer.
@@ -397,8 +537,7 @@
 // The top-level section a page belongs to.
 #let current-section() = {
   let page = here().page()
-  let top = body-levels().at(0, default: 1)
-  let all = query(heading).filter(h => h.level <= top)
+  let all = query(heading).filter(h => h.level == first-level)
   let on = all.filter(h => h.location().page() == page)
   let found = if on.len() > 0 { on.first() } else {
     all.filter(h => h.location().page() < page).at(-1, default: none)
@@ -515,6 +654,18 @@
   stack(dir: ttb, ..parts)
 }
 
+// Short entries of one kind share a line when they all fit on it, and are
+// otherwise listed one below the other.
+#let set-out(entries) = if entries.len() > 0 {
+  layout(area => {
+    let gap = 1.8em.to-absolute()
+    let total = entries.map(e => measure(e).width).sum() + gap * (entries.len() - 1)
+    if total <= area.width { block(entries.map(box).join(h(gap))) } else {
+      for entry in entries { block(entry) }
+    }
+  })
+}
+
 #let title-block(t) = {
   set align(t.title-align)
   set par(first-line-indent: 0pt, justify: false)
@@ -524,10 +675,10 @@
       block(below: size * 0.9, {
         set par(leading: 0.5em)
         set text(size: size * t.title-size, weight: "bold", hyphenate: false, font: heading-fonts(t))
-        balanced(meta.title)
+        titled(meta.title)
       })
     }
-    if meta.subtitle != none { block(above: size * 0.7, text(size: t.subtitle-size * 1em, fill: muted, balanced(meta.subtitle))) }
+    if meta.subtitle != none { block(above: size * 0.7, text(size: t.subtitle-size * 1em, fill: muted, titled(meta.subtitle))) }
   }
   let kind = title-rule-kind(t)
   if meta.title == none or kind == "none" { title } else {
@@ -543,22 +694,23 @@
       box(a.name)
       if a.marks.len() > 0 and meta.affiliations.len() > 1 { super(a.marks.map(str).join(",")) }
     })
-    block(above: size * 1.3, below: size * 0.7, text(size: t.author-size * 1em, people.join(labels.sep)))
+    block(above: size * 1.3, below: size * 0.7, text(size: t.author-size * 1em, balanced(people.join(labels.sep))))
   }
   {
     set text(size: 0.85em, fill: muted)
     set block(spacing: size * 0.5)
-    for (i, affiliation) in meta.affiliations.enumerate() {
-      block({ if meta.affiliations.len() > 1 { super(str(i + 1)) }; affiliation })
-    }
-    for a in meta.authors {
+    let several = meta.affiliations.len() > 1
+    let affiliations = meta.affiliations.enumerate().map(((i, a)) => { if several { super(str(i + 1)) }; a })
+    set-out(affiliations)
+    let contacts = meta.authors.map(a => {
       let contact = ()
       if a.email != none { contact.push(link("mailto:" + a.email, a.email)) }
       if a.orcid != none { contact.push(link("https://orcid.org/" + a.orcid, "ORCID " + a.orcid)) }
-      if contact.len() > 0 {
-        block({ if meta.authors.len() > 1 { a.name; h(0.6em) }; contact.join("  ·  ") })
+      if contact.len() == 0 { none } else {
+        { if meta.authors.len() > 1 { a.name; h(0.6em) }; contact.join("  ·  ") }
       }
-    }
+    }).filter(c => c != none)
+    set-out(contacts)
     let parts = ()
     if meta.date != none { parts.push(display-date(t.date-style)) }
     if meta.doi != none { parts.push(link("https://doi.org/" + meta.doi, "doi:" + meta.doi)) }
@@ -615,12 +767,10 @@
 // ---------------------------------------------------------------------------
 // Heading numbers.
 
-// Levels the document does not use are left out: no "0.1" when it starts at
-// "##", and a title takes no number.
+// A title takes no number.
 #let heading-number(..counts) = {
   let parts = counts.pos()
   if lone-title() { parts = parts.slice(1) }
-  parts = parts.filter(n => n > 0)
   if parts.len() > 0 { numbering("1.1", ..parts) }
 }
 
@@ -673,9 +823,9 @@
 
   set heading(numbering: if cfg.number-headings { heading-number } else { none })
   show heading: it => context {
-    // The highest level the document uses looks like a first level, so that a
-    // paper written from "##" is not set in the size of its subsections.
-    let rank = body-levels().filter(l => l < it.level).len()
+    // Levels arrive as places in the outline: a paper written from "##" has
+    // its sections at the first.
+    let rank = calc.max(it.level - first-level, 0)
     let level = calc.min(rank, 2)
     // Deeper levels keep the size of the third and recede in tone.
     let tone = if rank > 2 { muted } else { ink }
@@ -695,7 +845,7 @@
         }
         // Further lines start under the first letter, not under the number.
         // Measured in a context of its own, where the heading's type applies.
-        let words = if it.numbering == none or title { balanced(it.body) } else {
+        let words = if title and it.body.has("text") { titled(it.body.text) } else if it.numbering == none or title { balanced(it.body) } else {
           context {
             let number = counter(heading).display(it.numbering)
             let gap = if japanese { 1em } else { 0.75em }
@@ -730,6 +880,10 @@
   set enum(indent: 0.5em, body-indent: 0.6em)
 
   show raw: set text(font: cfg.mono-fonts, size: t.code-size * 1em)
+  // Sizes multiply: code in a note in a table would end up unreadably small.
+  show raw.where(block: false): it => context {
+    if text.size < code-floor { set text(size: code-floor / 0.8); it } else { it }
+  }
   set raw(theme: code-theme)
   show raw.where(block: true): it => block(
     width: 100%, fill: code-fill, inset: (x: 1em, y: 0.9em), above: size * t.block-spacing, below: size * t.block-spacing,
@@ -812,8 +966,7 @@
     contents(t)
   } else if toc == "auto" {
     context {
-      let second = body-levels().at(1, default: 2)
-      let sections = query(heading.where(outlined: true)).filter(h => h.level <= second).len()
+      let sections = query(heading.where(outlined: true)).filter(h => h.level <= first-level + 1).len()
       if sections >= 6 and counter(page).final().first() >= 4 { contents(t) }
     }
   }
