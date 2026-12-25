@@ -52,8 +52,11 @@ autolinks, footnotes, `> [!NOTE]` alerts), plus:
 | Page break | `<!-- pagebreak -->` |
 | Bibliography position | `<!-- bibliography -->` (default: at the end) |
 
-Not supported, and reported as errors: raw HTML, remote images, Mermaid/Graphviz/
-PlantUML (render them to SVG first), LaTeX packages and macros
+A ```` ```mermaid ```` block is drawn during the build; do not pre-render it to
+SVG. Caption it with a following `Figure: Caption {#fig:a}` line.
+
+Not supported, and reported as errors: raw HTML, remote images, Graphviz and
+PlantUML, math or icons inside Mermaid labels, LaTeX packages and macros
 (`\newcommand`, TikZ, `\color`).
 
 ## Layout

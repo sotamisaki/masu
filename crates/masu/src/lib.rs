@@ -10,6 +10,7 @@
 mod compile;
 pub mod config;
 mod diag;
+mod diagram;
 mod emit;
 mod files;
 mod fonts;

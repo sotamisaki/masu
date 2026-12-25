@@ -36,8 +36,9 @@ masu verify mydoc/paper.pdf --rebuild
 CommonMark and GitHub Flavored Markdown, footnotes, LaTeX-style math, front
 matter, numbered figures, tables and equations with cross-references, BibTeX
 citations with CSL styles, table of contents, one to three columns, headers and
-footers. Mermaid and other diagram languages and raw HTML are **not** rendered;
-they are reported as errors. See [Markdown syntax](docs/markdown.md).
+footers. ```` ```mermaid ```` blocks become diagrams without a browser or any
+file of your own. Graphviz, PlantUML and raw HTML are **not** rendered; they are
+reported as errors. See [Markdown syntax](docs/markdown.md).
 
 ## Title rules
 

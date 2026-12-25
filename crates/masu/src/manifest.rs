@@ -13,12 +13,20 @@ pub struct Renderer {
     pub typst: String,
     pub comrak: String,
     pub hayagriva: String,
+    /// Empty in manifests written before diagrams were drawn.
+    #[serde(default)]
+    pub merman: String,
 }
 
 impl Renderer {
     /// Must match the exact pins in Cargo.toml (checked by a test).
     pub fn current() -> Self {
-        Self { typst: "0.15.1".into(), comrak: "1.4.0".into(), hayagriva: "0.10.1".into() }
+        Self {
+            typst: "0.15.1".into(),
+            comrak: "1.4.0".into(),
+            hayagriva: "0.10.1".into(),
+            merman: "0.13.1".into(),
+        }
     }
 }
 

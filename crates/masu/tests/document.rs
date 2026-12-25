@@ -27,7 +27,7 @@ fn unsupported_syntax_is_reported_not_dropped() {
     fails("<div>hi</div>\n", "unsupported-html");
     fails("a <span>b</span>\n", "unsupported-html");
     fails("<!-- c --> <script>x</script>\n", "unsupported-html");
-    fails("```mermaid\ngraph TD; A-->B\n```\n", "unsupported-diagram");
+    fails("```plantuml\n@startuml\n@enduml\n```\n", "unsupported-diagram");
     fails("text[^nope]^[a] [^x]\n\n[^x]: see[^x]\n", "recursive-footnote");
 }
 

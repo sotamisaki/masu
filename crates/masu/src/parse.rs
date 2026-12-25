@@ -1,6 +1,7 @@
 //! Markdown → IR. Every construct is either represented or reported.
 
 use crate::diag::Diagnostic;
+use crate::diagram;
 use crate::ir::*;
 use crate::{math, sandbox};
 use comrak::nodes::{AstNode, ListType, NodeValue, TableAlignment};
@@ -53,6 +54,7 @@ struct Builder<'c, 'a> {
     assets: Vec<Asset>,
     asset_ids: HashMap<PathBuf, usize>,
     total_asset_bytes: u64,
+    diagrams: Vec<Diagram>,
     footnotes: BTreeMap<String, &'a AstNode<'a>>,
     used_footnotes: BTreeSet<String>,
     footnote_stack: Vec<String>,
@@ -282,6 +284,7 @@ impl<'c, 'a> Builder<'c, 'a> {
             NodeValue::CodeBlock(c) => {
                 let lang = c.info.split([' ', '{', ',']).next().unwrap_or("").to_string();
                 let text = c.literal.strip_suffix('\n').unwrap_or(&c.literal).to_string();
+                let info = c.info.clone();
                 drop(data);
                 match lang.as_str() {
                     "math" => {
@@ -290,12 +293,13 @@ impl<'c, 'a> Builder<'c, 'a> {
                             out.push(Block::Equation { typst: m.typst, label, numbered: !m.unnumbered });
                         }
                     }
-                    "mermaid" | "dot" | "graphviz" | "plantuml" => {
+                    "mermaid" => self.diagram(&info, text, out),
+                    "dot" | "graphviz" | "plantuml" => {
                         self.error(
                             "unsupported-diagram",
                             format!("`{lang}` diagrams cannot be rendered offline by Masu"),
                         );
-                        self.hint("render the diagram to SVG with its own tool and include it as an image, or use ```text to show the source");
+                        self.hint("write it as ```mermaid, include an SVG drawn by its own tool, or use ```text to show the source");
                     }
                     _ => out.push(Block::Code { lang: (!lang.is_empty()).then_some(lang), text }),
                 }
@@ -375,7 +379,8 @@ impl<'c, 'a> Builder<'c, 'a> {
                 if let Some((asset, width)) = self.image(first) {
                     let label = id.or(outer).and_then(|l| self.define(&l));
                     let alt = plain_text(&caption);
-                    out.push(Block::Figure { asset, alt, width, caption, label });
+                    let source = FigureSource::Image(asset);
+                    out.push(Block::Figure { source, alt, width, caption, label });
                 }
                 return;
             }
@@ -389,20 +394,30 @@ impl<'c, 'a> Builder<'c, 'a> {
             return;
         }
 
+        // `Figure: caption {#fig:x}` after a diagram.
+        if let Some(Inline::Text(first)) = inlines.first()
+            && let Some(caption) = first.strip_prefix("Figure:")
+            && let Some(Block::Figure { source: FigureSource::Diagram(_), caption: c, label: None, .. }) =
+                out.last()
+            && c.is_empty()
+        {
+            inlines[0] = Inline::Text(caption.trim_start().to_string());
+            let label = self.caption_label(&mut inlines);
+            if let Some(Block::Figure { alt, caption: c, label: l, .. }) = out.last_mut() {
+                *alt = plain_text(&inlines);
+                *c = inlines;
+                *l = label;
+            }
+            return;
+        }
+
         // `Table: caption {#tbl:x}` (or `: caption`) next to a table.
         if let Some(Inline::Text(first)) = inlines.first() {
             let caption = first.strip_prefix("Table:").or_else(|| first.strip_prefix(": "));
             if let (Some(caption), Some(Block::Table { caption: None, .. })) = (caption, out.last()) {
                 let caption = caption.trim_start().to_string();
                 inlines[0] = Inline::Text(caption);
-                let mut label = None;
-                if let Some(Inline::Text(last)) = inlines.last_mut()
-                    && let Some((head, id)) = trailing_label(last)
-                {
-                    label = Some(id.to_string());
-                    *last = head.trim_end().to_string();
-                }
-                let label = label.and_then(|l| self.define(&l));
+                let label = self.caption_label(&mut inlines);
                 if let Some(Block::Table { caption: c, label: l, .. }) = out.last_mut() {
                     *c = Some(inlines);
                     *l = label;
@@ -435,6 +450,59 @@ impl<'c, 'a> Builder<'c, 'a> {
         if !inlines.is_empty() {
             out.push(Block::Paragraph(inlines));
         }
+    }
+
+    /// Takes a trailing `{#label}` off a caption.
+    fn caption_label(&mut self, inlines: &mut [Inline]) -> Option<String> {
+        let Some(Inline::Text(last)) = inlines.last_mut() else { return None };
+        let (head, id) = trailing_label(last)?;
+        let id = id.to_string();
+        *last = head.trim_end().to_string();
+        self.define(&id)
+    }
+
+    /// A ```` ```mermaid {width=60%} ```` block. It is drawn once the theme is known.
+    fn diagram(&mut self, info: &str, source: String, out: &mut Vec<Block>) {
+        let mut width = None;
+        let attributes = info.trim_start_matches("mermaid").trim();
+        let attributes = attributes.trim_start_matches(['{', ',']).trim_end_matches('}');
+        for pair in attributes.split([' ', ',']).filter(|p| !p.is_empty()) {
+            match pair.split_once('=') {
+                Some(("width", value)) => {
+                    let value = value.trim_matches('"');
+                    if valid_width(value) {
+                        width = Some(value.to_string());
+                    } else {
+                        self.error(
+                            "invalid-width",
+                            format!("invalid diagram width `{value}` (use %, cm, mm, pt, in or em)"),
+                        );
+                    }
+                }
+                _ => self.warn("unknown-attribute", format!("diagram attribute `{pair}` is ignored")),
+            }
+        }
+        if source.len() > diagram::MAX_SOURCE || self.diagrams.len() >= diagram::MAX_DIAGRAMS {
+            self.error("resource-limit", "diagram is too long, or there are too many diagrams");
+            return;
+        }
+        if let Some(what) = diagram::unsupported_feature(&source) {
+            self.error("unsupported-diagram", what);
+            self.hint("use a text label, or include a finished SVG as an image");
+            return;
+        }
+        if source.lines().any(|l| l.trim_start().starts_with("click ")) {
+            self.warn("diagram-link-ignored", "`click` actions in diagrams do not work in the PDF");
+        }
+        let index = self.diagrams.len();
+        self.diagrams.push(Diagram { source, line: self.line });
+        out.push(Block::Figure {
+            source: FigureSource::Diagram(index),
+            alt: "diagram".into(),
+            width,
+            caption: Vec::new(),
+            label: None,
+        });
     }
 
     fn image(&mut self, node: &'a AstNode<'a>) -> Option<(usize, Option<String>)> {
@@ -788,6 +856,7 @@ pub fn parse(markdown: &str, cx: &Context) -> Parsed {
         assets: Vec::new(),
         asset_ids: HashMap::new(),
         total_asset_bytes: 0,
+        diagrams: Vec::new(),
         footnotes,
         used_footnotes: BTreeSet::new(),
         footnote_stack: Vec::new(),
@@ -826,7 +895,7 @@ pub fn parse(markdown: &str, cx: &Context) -> Parsed {
     retarget(&mut blocks, &found);
 
     Parsed {
-        document: Document { blocks, assets: b.assets, first_heading: b.first_heading },
+        document: Document { blocks, assets: b.assets, diagrams: b.diagrams, first_heading: b.first_heading },
         diagnostics: b.diagnostics,
     }
 }

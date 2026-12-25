@@ -18,7 +18,7 @@ The released executables need neither Rust nor Typst. Linux builds are static
 
 ## From source
 
-Requires Rust 1.92 or newer (the repository pins 1.100.0), `curl`, and about
+Requires Rust 1.95 or newer (the repository pins 1.100.0), `curl`, and about
 8 GB of free disk for the build. `scripts/fetch-fonts.sh` downloads the Noto
 CJK JP and Source Sans 3 fonts from pinned upstream revisions and checks their
 SHA-256 against `assets/fonts.sha256`. This is the only step that uses the

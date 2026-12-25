@@ -88,6 +88,13 @@
 
 #let figure-image(path, alt: none, width: auto) = image(path, alt: alt, width: width)
 
+// A drawn diagram: labels print at their intended size, and the whole is
+// scaled down only as far as the column or the page requires.
+#let diagram-image(path, alt: none, natural: 0pt, ratio: 1, width: auto) = {
+  if width != auto { return image(path, alt: alt, width: width) }
+  layout(size => image(path, alt: alt, width: calc.min(natural, size.width, size.height * 0.8 / ratio)))
+}
+
 #let thematic-break() = block(
   width: 100%, above: 1.8em, below: 1.8em,
   align(center, line(length: 24%, stroke: hairline)),

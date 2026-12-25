@@ -15,7 +15,8 @@ Documents, images, bibliographies, CSL files and themes are untrusted input.
 
 ## What is not covered
 
-- **No CPU or memory quota.** A small hostile document or theme can still make
+- **No CPU or memory quota.** A small hostile document, diagram or theme can
+  still make
   Typst run for a long time or use much memory. Run untrusted input under your
   own time and memory limits.
 - **Themes are code.** They cannot leave the sandbox, but they decide what

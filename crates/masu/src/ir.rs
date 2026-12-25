@@ -38,6 +38,21 @@ pub struct Item {
     pub blocks: Vec<Block>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum FigureSource {
+    /// An image file, by index into [`Document::assets`].
+    Image(usize),
+    /// A diagram drawn by Masu, by index into [`Document::diagrams`].
+    Diagram(usize),
+}
+
+/// The source of a Mermaid diagram and the line it starts on.
+#[derive(Debug, Clone)]
+pub struct Diagram {
+    pub source: String,
+    pub line: usize,
+}
+
 #[derive(Debug, Clone)]
 pub enum Block {
     Paragraph(Vec<Inline>),
@@ -73,7 +88,7 @@ pub enum Block {
         label: Option<String>,
     },
     Figure {
-        asset: usize,
+        source: FigureSource,
         alt: String,
         width: Option<String>,
         caption: Vec<Inline>,
@@ -102,6 +117,7 @@ pub struct Asset {
 pub struct Document {
     pub blocks: Vec<Block>,
     pub assets: Vec<Asset>,
+    pub diagrams: Vec<Diagram>,
     /// Plain text of the first level-1 heading, for PDF metadata.
     pub first_heading: Option<String>,
 }

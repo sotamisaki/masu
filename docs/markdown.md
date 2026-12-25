@@ -99,12 +99,42 @@ at the end, or at `<!-- bibliography -->`.
 Local PNG, JPEG, GIF, SVG and WebP, by relative path inside the project. Remote
 and `data:` URLs are refused.
 
+## Mermaid diagrams
+
+A ```` ```mermaid ```` block is drawn when the document is built. No SVG file,
+browser or network is involved, and the same source gives the same PDF.
+
+````markdown
+```mermaid {width=80%}
+flowchart TD
+  A[Draft] --> B([PDF])
+```
+
+Figure: How a build runs {#fig:flow}
+````
+
+- The `Figure:` line, separated by a blank line, numbers the diagram so that
+  `@fig:flow` can refer to it. It is optional, and so is `width`.
+- Labels use the document's fonts and are printed a little smaller than the body
+  text. A diagram that is wider than the column, or taller than most of the
+  page, is scaled down, and its labels with it. Without `width`, check wide
+  `LR` charts and two-column documents: `TD` often reads better there.
+- Diagrams are greyscale. An `%%{init}%%` directive or a `style` line in the
+  diagram changes that for one diagram.
+- Rendering is by [merman](https://github.com/Latias94/merman) 0.13.1, a Rust
+  implementation of Mermaid. Layout can differ in detail from mermaid.js, so
+  look at the result.
+- These are errors, not silent omissions: invalid syntax (`invalid-diagram`),
+  math or a character no font can draw, and images, icon packs or `fa:` icons
+  (`unsupported-diagram`). HTML in a label other than `<br>` is printed as
+  written. `click` actions are ignored with a warning.
+- Diagrams are not available in the abstract.
+
 ## Not supported
 
 - Raw HTML (except `<br>` and the two comments above): `unsupported-html`.
-- Mermaid, Graphviz, PlantUML: `unsupported-diagram`. Rendering them would need
-  a browser or an external program, which would break offline reproducibility.
-  Render to SVG yourself and include the image.
+- Graphviz (`dot`) and PlantUML: `unsupported-diagram`. Write the diagram in
+  Mermaid, or draw an SVG with its own tool and include the image.
 - Words before a citation inside the brackets (`[see @key]`):
   `unsupported-citation`. Write `see [@key]`.
 

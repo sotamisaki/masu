@@ -14,7 +14,7 @@ below. Nothing is promised across Masu versions.
 
 ## What is fixed
 
-- Typst, typst-pdf, comrak, hayagriva and typst-assets are pinned to exact
+- Typst, typst-pdf, comrak, hayagriva, merman and typst-assets are pinned to exact
   versions; `Cargo.lock` pins everything else.
 - Fonts are embedded; system fonts are never read. Extra fonts are hashed.
 - No current time, user name, host name or absolute path goes into the PDF or

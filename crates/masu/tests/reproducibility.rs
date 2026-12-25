@@ -157,9 +157,13 @@ fn configuration_mistakes_are_explained() {
 fn recorded_renderer_versions_match_the_lock_file() {
     let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).unwrap();
     let r = Renderer::current();
-    for (name, version) in
-        [("typst", &r.typst), ("typst-pdf", &r.typst), ("comrak", &r.comrak), ("hayagriva", &r.hayagriva)]
-    {
+    for (name, version) in [
+        ("typst", &r.typst),
+        ("typst-pdf", &r.typst),
+        ("comrak", &r.comrak),
+        ("hayagriva", &r.hayagriva),
+        ("merman", &r.merman),
+    ] {
         assert!(lock.contains(&format!("name = \"{name}\"\nversion = \"{version}\"\n")), "{name} {version}");
     }
 }

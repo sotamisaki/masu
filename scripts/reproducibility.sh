@@ -15,7 +15,7 @@ hash() {
 mkdir -p "$work"
 cp -R "$examples/." "$work/src"
 cd "$work/src"
-for doc in features/paper.md japanese/paper.md specification/spec.md title-rules/ruled.md; do
+for doc in features/paper.md japanese/paper.md specification/spec.md title-rules/ruled.md diagrams/diagrams.md; do
     name=$(dirname "$doc")
     theme=academic
     [ "$name" = specification ] && theme=specification

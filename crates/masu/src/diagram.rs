@@ -1,0 +1,331 @@
+//! Mermaid diagrams, drawn in-process by merman.
+//!
+//! The output is SVG with plain `<text>` labels, measured and drawn with the
+//! document's own fonts, so it depends on nothing outside the binary and the
+//! project. Anything that could not be drawn is an error: a diagram is never
+//! silently left incomplete.
+
+use crate::fonts::FontFile;
+use merman::svg::SvgPipeline;
+use merman::{
+    MermaidConfig, MermaidEngine, OperationControl, RenderOutput, RenderRequest, Renderer,
+    SourcePresentationConfig, SvgRequest,
+};
+use typst::text::{Font, FontStyle};
+
+/// Mermaid's own default limit on the length of one diagram.
+pub const MAX_SOURCE: usize = 50_000;
+pub const MAX_DIAGRAMS: usize = 200;
+
+/// Label size inside the diagram, in SVG units.
+const LABEL_PX: f64 = 14.0;
+/// Printed label size relative to the body text.
+const LABEL_SCALE: f64 = 0.9;
+
+pub struct Style<'a> {
+    /// The text font and the CJK font, in fallback order.
+    pub families: [&'a str; 2],
+    /// Body text size of the document, in points.
+    pub body_pt: f64,
+    pub text_color: &'a str,
+}
+
+pub struct Rendered {
+    pub svg: String,
+    /// Width at which labels print at their intended size, in points.
+    pub width_pt: f64,
+    /// Height divided by width.
+    pub ratio: f64,
+}
+
+/// What a diagram asks for that cannot be drawn offline.
+pub fn unsupported_feature(source: &str) -> Option<&'static str> {
+    let architecture = source.lines().any(|l| l.trim_start().starts_with("architecture"));
+    for line in source.lines().map(str::trim).filter(|l| !l.starts_with("%%")) {
+        if line.contains("@{") && (line.contains("img:") || line.contains("icon:")) {
+            return Some("image and icon shapes are not supported");
+        }
+        if line.contains(":fa-") || line.starts_with("::icon(") {
+            return Some("icon fonts such as Font Awesome are not supported");
+        }
+        if architecture && external_icon(line) {
+            return Some("only the `cloud`, `database`, `disk`, `internet` and `server` icons are available");
+        }
+    }
+    None
+}
+
+/// Whether an architecture `service` or `group` names an icon that is not built
+/// in, which would otherwise be drawn as a question mark.
+fn external_icon(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("service ").or_else(|| line.strip_prefix("group ")) else {
+        return false;
+    };
+    let head = rest.split('[').next().unwrap_or("");
+    let Some(icon) = head.split_once('(').and_then(|(_, r)| r.split_once(')')) else { return false };
+    !["cloud", "database", "disk", "internet", "server"].contains(&icon.0.trim())
+}
+
+/// Measures lines of text with the fonts that will draw them.
+struct Measure {
+    fonts: Vec<Font>,
+    families: [String; 2],
+}
+
+impl Measure {
+    /// The font that draws `c`: the text font, the CJK font, then any other.
+    fn font(&self, c: char, weight: u16) -> Option<&Font> {
+        let pick = |family: &str| {
+            self.fonts
+                .iter()
+                .filter(|f| {
+                    let info = f.info();
+                    info.family.eq_ignore_ascii_case(family)
+                        && info.variant.style == FontStyle::Normal
+                        && info.coverage.contains(c as u32)
+                })
+                .min_by_key(|f| f.info().variant.weight.to_number().abs_diff(weight))
+        };
+        self.families
+            .iter()
+            .find_map(|family| pick(family))
+            .or_else(|| self.fonts.iter().find(|f| f.info().coverage.contains(c as u32)))
+    }
+
+    fn covers(&self, family: &str, c: char) -> bool {
+        self.fonts
+            .iter()
+            .any(|f| f.info().family.eq_ignore_ascii_case(family) && f.info().coverage.contains(c as u32))
+    }
+
+    /// Names the CJK font on the characters the text font cannot draw. Inside
+    /// an SVG, Typst would otherwise pick its own fallback, which need not be
+    /// the document's CJK font.
+    fn assign_cjk(&self, svg: &str) -> String {
+        let [text_font, cjk] = &self.families;
+        let open =
+            format!("<tspan style=\"font-family:'{}'\">", cjk.replace('&', "&amp;").replace('<', "&lt;"));
+        let mut out = String::with_capacity(svg.len());
+        let mut in_text = 0usize;
+        let mut rest = svg;
+        while !rest.is_empty() {
+            if rest.starts_with('<') {
+                let end = rest.find('>').map_or(rest.len(), |i| i + 1);
+                let tag = &rest[..end];
+                if tag.starts_with("</text>") {
+                    in_text = in_text.saturating_sub(1);
+                } else if (tag.starts_with("<text ") || tag == "<text>") && !tag.ends_with("/>") {
+                    in_text += 1;
+                }
+                out.push_str(tag);
+                rest = &rest[end..];
+                continue;
+            }
+            let end = rest.find('<').unwrap_or(rest.len());
+            let (chunk, tail) = rest.split_at(end);
+            rest = tail;
+            if in_text == 0 {
+                out.push_str(chunk);
+                continue;
+            }
+            let mut inside = false;
+            for c in chunk.chars() {
+                let other = !c.is_ascii() && !self.covers(text_font, c) && self.covers(cjk, c);
+                if other != inside {
+                    out.push_str(if other { &open } else { "</tspan>" });
+                    inside = other;
+                }
+                out.push(c);
+            }
+            if inside {
+                out.push_str("</tspan>");
+            }
+        }
+        out
+    }
+
+    fn width(&self, text: &str, size: f64, bold: bool) -> f64 {
+        let weight = if bold { 700 } else { 400 };
+        let mut em = 0.0;
+        let mut last: Option<(&Font, ttf_parser::Face)> = None;
+        for c in text.chars() {
+            let advance = self.font(c, weight).and_then(|font| {
+                if !matches!(&last, Some((f, _)) if std::ptr::eq(*f, font)) {
+                    last = Some((font, ttf_parser::Face::parse(font.data(), font.index()).ok()?));
+                }
+                let (_, face) = last.as_ref()?;
+                let units = face.glyph_hor_advance(face.glyph_index(c)?)?;
+                Some(f64::from(units) / f64::from(face.units_per_em()))
+            });
+            em += advance.unwrap_or(1.0);
+        }
+        em * size
+    }
+}
+
+/// Greyscale, thin frames and dark connectors, in line with the figure guidance
+/// in docs/themes.md.
+fn config(style: &Style) -> MermaidConfig {
+    let family = format!("\"{}\", \"{}\"", style.families[0], style.families[1]);
+    let text = style.text_color;
+    let (fill, soft, frame, line, ground) = ("#f4f4f4", "#fafafa", "#8c8c8c", "#555555", "#ffffff");
+    let mut vars = serde_json::json!({
+        "fontFamily": family,
+        "fontSize": format!("{LABEL_PX}px"),
+        "background": ground,
+        "primaryColor": fill,
+        "primaryTextColor": text,
+        "primaryBorderColor": frame,
+        "secondaryColor": soft,
+        "secondaryTextColor": text,
+        "secondaryBorderColor": frame,
+        "tertiaryColor": soft,
+        "tertiaryTextColor": text,
+        "tertiaryBorderColor": frame,
+        "lineColor": line,
+        "textColor": text,
+        "mainBkg": fill,
+        "nodeBorder": frame,
+        "clusterBkg": soft,
+        "clusterBorder": frame,
+        "titleColor": text,
+        "edgeLabelBackground": ground,
+        "actorBkg": fill,
+        "actorBorder": frame,
+        "actorTextColor": text,
+        "actorLineColor": frame,
+        "signalColor": line,
+        "signalTextColor": text,
+        "labelBoxBkgColor": fill,
+        "labelBoxBorderColor": frame,
+        "labelTextColor": text,
+        "loopTextColor": text,
+        "noteBkgColor": soft,
+        "noteBorderColor": frame,
+        "noteTextColor": text,
+        "activationBkgColor": fill,
+    });
+    let charts = serde_json::json!({
+        "activationBorderColor": frame,
+        "sectionBkgColor": fill,
+        "altSectionBkgColor": ground,
+        "sectionBkgColor2": fill,
+        "taskBkgColor": "#d9d9d9",
+        "taskBorderColor": line,
+        "taskTextColor": text,
+        "taskTextDarkColor": text,
+        "taskTextLightColor": text,
+        "taskTextOutsideColor": text,
+        "activeTaskBkgColor": fill,
+        "activeTaskBorderColor": line,
+        "doneTaskBkgColor": soft,
+        "doneTaskBorderColor": frame,
+        "critBkgColor": "#c4c4c4",
+        "critBorderColor": "#222222",
+        "todayLineColor": line,
+        "gridColor": "#d0d0d0",
+        "pieStrokeColor": ground,
+        "pieStrokeWidth": "1px",
+        "pieOuterStrokeColor": frame,
+        "pieOuterStrokeWidth": "1px",
+        "pieOpacity": "1",
+        "pieTitleTextSize": "16px",
+        "pieSectionTextColor": text,
+    });
+    let greys = ["#d4d4d4", "#e6e6e6", "#c2c2c2", "#f0f0f0", "#b4b4b4", "#dddddd"];
+    let map = vars.as_object_mut().expect("an object literal");
+    if let serde_json::Value::Object(charts) = charts {
+        map.extend(charts);
+    }
+    for i in 0..12 {
+        let grey = greys[i % greys.len()];
+        map.insert(format!("pie{}", i + 1), grey.into());
+        map.insert(format!("cScale{i}"), grey.into());
+        map.insert(format!("cScaleLabel{i}"), text.into());
+        map.insert(format!("cScaleInv{i}"), frame.into());
+    }
+    MermaidConfig::from_value(serde_json::json!({
+        "theme": "base",
+        "fontFamily": family,
+        "themeVariables": vars,
+        "htmlLabels": false,
+        // Wide enough that short Japanese labels are not broken mid-word.
+        "flowchart": { "htmlLabels": false, "wrappingWidth": 240 },
+        // A chart narrow enough that its labels survive fitting the page.
+        "gantt": {
+            "useWidth": 640,
+            "fontSize": LABEL_PX,
+            "sectionFontSize": LABEL_PX,
+            "barHeight": 24,
+            "barGap": 6,
+            "topPadding": 56,
+            "leftPadding": 80,
+        },
+    }))
+}
+
+/// Width and height from the root element's `viewBox`.
+fn view_box(svg: &str) -> Option<(f64, f64)> {
+    let root = &svg[svg.find("<svg")?..];
+    let root = &root[..root.find('>')?];
+    let value = &root[root.find("viewBox=\"")? + 9..];
+    let mut parts = value[..value.find('"')?].split_whitespace().skip(2).map(str::parse::<f64>);
+    let (w, h) = (parts.next()?.ok()?, parts.next()?.ok()?);
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
+}
+
+/// Draws one diagram. `index` keeps element ids apart between diagrams.
+pub fn render(source: &str, index: usize, style: &Style, files: &[FontFile]) -> Result<Rendered, String> {
+    let measure = std::sync::Arc::new(Measure {
+        fonts: files.iter().flat_map(|f| f.fonts.clone()).collect(),
+        families: style.families.map(str::to_string),
+    });
+    let measurer = measure.clone();
+    let engine = MermaidEngine::new().with_site_config(SourcePresentationConfig::from_config(config(style)));
+    let renderer = Renderer::new().with_presentation_engine(engine);
+    let mut request = SvgRequest::default();
+    request.environment = request.environment.with_line_width_measurer(move |text, text_style| {
+        let bold = text_style
+            .font_weight
+            .as_deref()
+            .is_some_and(|w| w.starts_with("bold") || w.parse::<u16>().is_ok_and(|n| n >= 600));
+        Some(measurer.width(text, text_style.font_size, bold))
+    });
+    request.options.diagram_id = Some(format!("masu-diagram-{index}"));
+    // Plain SVG text only: no HTML labels, scripts or external resources.
+    request.pipeline = Some(SvgPipeline::resvg_safe());
+    let output = renderer
+        .render(RenderRequest::svg(source, OperationControl::new(), request))
+        .map_err(|e| e.to_string())?;
+    let RenderOutput::Svg(Some(svg)) = output else {
+        return Err("no Mermaid diagram type was recognised".into());
+    };
+    let svg = measure.assign_cjk(svg.svg());
+    if svg.contains("<image") {
+        return Err("the diagram embeds an image, which is not supported".into());
+    }
+    let (w, h) = view_box(&svg).ok_or("the diagram has no size")?;
+    let pt_per_unit = style.body_pt * LABEL_SCALE / LABEL_PX;
+    Ok(Rendered { svg, width_pt: w * pt_per_unit, ratio: h / w })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unsupported_feature;
+
+    #[test]
+    fn features_that_would_be_lost_are_refused() {
+        for source in [
+            "flowchart TD\n A@{ img: \"x.png\" }",
+            "flowchart TD\n A@{ icon: \"fa:user\" }",
+            "flowchart TD\n A[\"fa:fa-car\"]",
+            "mindmap\n root\n  ::icon(fa fa-book)",
+            "architecture-beta\n service a(logos:aws)[A]",
+        ] {
+            assert!(unsupported_feature(source).is_some(), "{source}");
+        }
+        for source in ["flowchart TD\n A[images: 2] --> B", "architecture-beta\n group g(cloud)[G]"] {
+            assert_eq!(unsupported_feature(source), None, "{source}");
+        }
+    }
+}

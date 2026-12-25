@@ -4,7 +4,7 @@ use crate::config::{self, CONFIG_FILE, Settings};
 use crate::diag::{Diagnostic, Error, ErrorKind, Result, Severity};
 use crate::emit::{Emitter, string};
 use crate::manifest::*;
-use crate::{VERSION, fonts, parse, sandbox, theme, world::MemoryWorld};
+use crate::{VERSION, diagram, fonts, parse, sandbox, theme, world::MemoryWorld};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -89,6 +89,16 @@ fn length(value: &str, what: &str) -> Result<String> {
     });
     ok.then(|| v.to_string())
         .ok_or_else(|| usage(format!("{what}: `{value}` is not a length such as 25mm or 10.5pt")))
+}
+
+/// A length already accepted by [`length`], in points. `em` is taken against
+/// Typst's default text size.
+fn points(value: &str) -> f64 {
+    let v = value.trim();
+    [("mm", 72.0 / 25.4), ("cm", 72.0 / 2.54), ("pt", 1.0), ("in", 72.0), ("em", 11.0)]
+        .iter()
+        .find_map(|(unit, factor)| Some(v.strip_suffix(unit)?.parse::<f64>().ok()? * factor))
+        .unwrap_or(10.5)
 }
 
 /// CSS-like margin shorthand: one to four lengths.
@@ -414,9 +424,11 @@ fn compile_inner(request: &Request) -> Result<Output> {
     let mut diagnostics = parsed.diagnostics;
     if let Some(a) = &abstract_parsed {
         diagnostics.extend(a.diagnostics.clone());
-        if !a.document.assets.is_empty() {
-            diagnostics
-                .push(Diagnostic::error("unsupported-syntax", "images are not supported in the abstract"));
+        if !a.document.assets.is_empty() || !a.document.diagrams.is_empty() {
+            diagnostics.push(Diagnostic::error(
+                "unsupported-syntax",
+                "images and diagrams are not supported in the abstract",
+            ));
         }
     }
     let (errors, more): (Vec<_>, Vec<_>) =
@@ -542,8 +554,33 @@ fn compile_inner(request: &Request) -> Result<Output> {
         warnings.push(Diagnostic::warning("invalid-doi", format!("`{d}` does not look like a DOI")));
     }
 
+    // --- diagrams -------------------------------------------------------
+    let body_size = s.font_size.as_deref().unwrap_or("10.5pt");
+    let style = diagram::Style {
+        families: [&font, &cjk],
+        body_pt: points(body_size),
+        text_color: s.text_color.as_deref().unwrap_or("#111111"),
+    };
+    let mut diagrams = Vec::new();
+    let mut failed = Vec::new();
+    for (i, d) in document.diagrams.iter().enumerate() {
+        match diagram::render(&d.source, i, &style, &font_files) {
+            Ok(r) => diagrams.push(r),
+            Err(e) => failed.push(
+                Diagnostic::error("invalid-diagram", format!("cannot draw this Mermaid diagram: {e}"))
+                    .at(&file_name, d.line)
+                    .hint("check the syntax; HTML, math and icons inside labels are not supported"),
+            ),
+        }
+    }
+    if !failed.is_empty() {
+        failed.extend(warnings);
+        return Err(Error { kind: ErrorKind::Document, diagnostics: failed });
+    }
+
     let mut emitter = Emitter {
         assets: &document.assets,
+        diagrams: &diagrams,
         number_equations,
         multicolumn: columns > 1,
         bibliography: None,
@@ -601,7 +638,9 @@ fn compile_inner(request: &Request) -> Result<Output> {
         array(keywords.iter().map(|k| string(k))),
     );
 
-    check_glyphs(&[&main, &config_typ, &bib_text], &font_files)?;
+    let mut drawn: Vec<&str> = vec![&main, &config_typ, &bib_text];
+    drawn.extend(diagrams.iter().map(|d| d.svg.as_str()));
+    check_glyphs(&drawn, &font_files)?;
 
     files.insert("/main.typ".into(), Bytes::from_string(main.clone()));
     files.insert("/config.typ".into(), Bytes::from_string(config_typ.clone()));
@@ -611,6 +650,10 @@ fn compile_inner(request: &Request) -> Result<Output> {
     }
     for (i, asset) in document.assets.iter().enumerate() {
         files.insert(format!("/assets/{i}.{}", asset.extension), Bytes::new(asset.data.as_ref().clone()));
+    }
+
+    for (i, d) in diagrams.iter().enumerate() {
+        files.insert(format!("/diagrams/{i}.svg"), Bytes::from_string(d.svg.clone()));
     }
 
     // --- typeset --------------------------------------------------------

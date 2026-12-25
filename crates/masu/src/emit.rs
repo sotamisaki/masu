@@ -3,6 +3,7 @@
 //! Document text only ever appears inside Typst string literals, so Markdown
 //! content can never be interpreted as Typst code or markup.
 
+use crate::diagram::Rendered;
 use crate::ir::*;
 use std::fmt::Write;
 
@@ -171,6 +172,7 @@ fn letters(mut n: usize) -> String {
 
 pub struct Emitter<'a> {
     pub assets: &'a [Asset],
+    pub diagrams: &'a [Rendered],
     pub number_equations: bool,
     /// More than one column: wide tables span them all.
     pub multicolumn: bool,
@@ -462,10 +464,24 @@ impl Emitter<'_> {
                     out.push('\n');
                 }
             }
-            Block::Figure { asset, alt, width, caption, label } => {
+            Block::Figure { source, alt, width, caption, label } => {
                 let width = width.as_deref().map_or(String::new(), |w| format!(", width: {w}"));
-                let image =
-                    format!("figure-image({}, alt: {}{width})", string(&self.asset(*asset)), string(alt));
+                let image = match *source {
+                    FigureSource::Image(asset) => {
+                        let path = string(&self.asset(asset));
+                        format!("figure-image({path}, alt: {}{width})", string(alt))
+                    }
+                    FigureSource::Diagram(index) => {
+                        let d = &self.diagrams[index];
+                        format!(
+                            "diagram-image({}, alt: {}, natural: {:.2}pt, ratio: {:.4}{width})",
+                            string(&format!("/diagrams/{index}.svg")),
+                            string(alt),
+                            d.width_pt,
+                            d.ratio,
+                        )
+                    }
+                };
                 if caption.is_empty() && label.is_none() {
                     let _ = writeln!(out, "#align(center, {image})");
                 } else {
@@ -511,6 +527,7 @@ mod tests {
         let list = [Inline::Text(a.into()), Inline::SoftBreak, Inline::Text(b.into())];
         Emitter {
             assets: &[],
+            diagrams: &[],
             number_equations: true,
             multicolumn: false,
             bibliography: None,
@@ -553,6 +570,7 @@ mod tests {
         let mut out = String::new();
         Emitter {
             assets: &[],
+            diagrams: &[],
             number_equations: true,
             multicolumn: false,
             bibliography: None,
@@ -569,6 +587,7 @@ mod tests {
         let mut out = String::new();
         Emitter {
             assets: &[],
+            diagrams: &[],
             number_equations: true,
             multicolumn: false,
             bibliography: None,

@@ -17,3 +17,6 @@ page: tall tables, listings and derivations break instead.
 
 `title_rule` (`none`, `ruled`, `top`, `bottom`) sets the title between rules in
 any theme.
+
+```` ```mermaid ```` blocks are drawn in-process by merman, with the document's
+fonts. The minimum Rust version is 1.95.
