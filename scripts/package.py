@@ -17,6 +17,7 @@ import os
 import shutil
 import tarfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -150,17 +151,29 @@ def main() -> None:
     for sub in ("release", "python", "npm"):
         shutil.rmtree(args.out / sub, ignore_errors=True)
         (args.out / sub).mkdir(parents=True)
-    packaged = []
-    for target, (tag, os_name, cpu) in TARGETS.items():
+
+    def executable(target: str) -> Path:
+        return args.bin_dir / f"masu-{target}{'.exe' if 'windows' in target else ''}"
+
+    present = [target for target in TARGETS if executable(target).exists()]
+    # Windows targets of different toolchains share a wheel and an npm package
+    # name; the last one listed provides them.
+    provides = {TARGETS[target][0]: target for target in present}
+
+    def one(target: str) -> None:
+        tag, os_name, cpu = TARGETS[target]
         exe = "masu.exe" if "windows" in target else "masu"
-        path = args.bin_dir / f"masu-{target}{'.exe' if 'windows' in target else ''}"
-        if not path.exists():
-            continue
-        binary = path.read_bytes()
+        binary = executable(target).read_bytes()
         archive(args.out / "release", target, exe, binary, notices)
-        wheel(args.out / "python", tag, exe, binary, notices)
-        npm_platform(args.out / "npm", os_name, cpu, exe, binary, notices)
-        packaged.append(target)
+        if provides[tag] == target:
+            wheel(args.out / "python", tag, exe, binary, notices)
+            npm_platform(args.out / "npm", os_name, cpu, exe, binary, notices)
+
+    # Compression is nearly all of the work and each file stands alone, so the
+    # targets are packed side by side; zlib releases the interpreter lock.
+    with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 1)) as pool:
+        list(pool.map(one, present))
+    packaged = present
     if not packaged:
         raise SystemExit(f"no executables found in {args.bin_dir}")
     npm_main(args.out / "npm")
