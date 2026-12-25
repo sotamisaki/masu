@@ -166,7 +166,13 @@
 // numbered footnotes of the text.
 #let table-mark(letter, hang: false) = if hang { box(width: 0pt, super(letter)) } else { super(letter) }
 
-#let keep-together(body) = block(width: 100%, breakable: false, body)
+// Holding a piece in one place must neither run it off the page nor leave a
+// large hole before it, so anything taller than `share` of the page may break.
+#let keep-together(body, sticky: false, share: 0.4) = layout(area => {
+  if measure(block(width: area.width, body)).height > area.height * share { body } else {
+    block(width: 100%, breakable: false, sticky: sticky, body)
+  }
+})
 
 // The pieces of a cell that a line cannot be broken inside, each set as it will
 // appear, so that monospace names are measured as monospace.
@@ -174,6 +180,8 @@
   if type(it) == str {
     it.split(regex("[\s\p{Han}\p{Hiragana}\p{Katakana}、。（）]+")).map(w => [#w])
   } else if it.func() == raw { it.text.split(regex("\s+")).map(w => raw(w)) }
+  // Bold words are wider, and headers are bold.
+  else if it.func() in (strong, emph) { unbreakable(it.body).map(it.func()) }
   else if it.has("text") { unbreakable(it.text) }
   else if it.has("children") { it.children.map(unbreakable).join(default: ()) }
   else if it.has("body") { unbreakable(it.body) }
@@ -213,14 +221,12 @@
 #let data-table(columns: 1, align: (), header: (), notes: (), ..cells) = layout(area => {
   let cells = cells.pos()
   let rows = int(cells.len() / columns)
-  let guard = rows >= 4
-  let lead = if guard { 1 } else { 0 }
   let booktabs = cfg.table-style != "grid"
   let outer = 0.2em
   let inner = 0.8em
   // Without vertical rules the outer padding goes, and the table shares the
   // left edge of the text.
-  let inset(x, y) = if x < lead { 0pt } else {
+  let inset(lead) = (x, y) => if x < lead { 0pt } else {
     (
       left: if booktabs and x == lead { outer } else { inner },
       right: if booktabs and x == columns + lead - 1 { outer } else { inner },
@@ -245,6 +251,14 @@
     calc.min(natural.at(i), calc.max(..widest) + padding(i))
   })
 
+  // Rows are only held together when they are low enough to share a page.
+  let tall(r) = calc.max(..range(columns).map(i => {
+    let width = calc.min(natural.at(i), area.width / columns) - padding(i)
+    measure(block(width: calc.max(width, 1em.to-absolute()), text(size: table-size, cells.at(r * columns + i)))).height
+  }))
+  let guard = rows >= 4 and (0, rows - 2).all(r => tall(r) + tall(r + 1) <= area.height * 0.4)
+  let lead = if guard { 1 } else { 0 }
+
   let head = if guard { ([],) } else { () } + header.map(strong)
   let make(widths) = {
     let body = if not guard { cells } else {
@@ -260,7 +274,8 @@
     let below = if notes.len() == 0 { () } else {
       (table.cell(
         colspan: columns, align: left, stroke: none,
-        inset: (x: if booktabs { outer } else { inner }, top: 0.5em, bottom: 0.2em),
+        // The room below keeps a note here off the page's footnotes.
+        inset: (x: if booktabs { outer } else { inner }, top: 0.5em, bottom: 0.5em),
         {
           set text(size: 0.92em, fill: muted)
           set par(justify: false, first-line-indent: 0pt, hanging-indent: 0.9em, spacing: 0.5em)
@@ -269,7 +284,7 @@
       ),)
     }
     let shape = (
-      columns: (0pt,) * lead + widths, align: (left,) * lead + align, inset: inset,
+      columns: (0pt,) * lead + widths, align: (left,) * lead + align, inset: inset(lead),
       stroke: if booktabs { none } else { hairline },
     )
     table(
@@ -311,8 +326,8 @@
     widths = natural.map(w => w * grow)
   }
   let result = text(size: scale * 1em, make(widths))
-  // A short table is read as one piece.
-  if rows <= 12 { block(width: 100%, breakable: false, result) } else { result }
+  // A short table is read as one piece, if a page holds it with room to spare.
+  if rows <= 12 { keep-together(result, share: 0.8) } else { result }
 })
 
 // ---------------------------------------------------------------------------
@@ -635,8 +650,8 @@
   set raw(theme: code-theme)
   show raw.where(block: true): it => block(
     width: 100%, fill: code-fill, inset: (x: 1em, y: 0.9em), above: 1.3em, below: 1.3em,
-    // A short listing is read as one piece.
-    breakable: it.text.split("\n").len() > 14,
+    // A short listing is read as one piece. Long lines wrap, so the length counts too.
+    breakable: it.text.split("\n").len() > 14 or it.text.len() > 1200,
     { set par(justify: false, leading: 0.6em, first-line-indent: 0pt); it },
   )
 
@@ -644,6 +659,8 @@
   show table: set text(size: table-size, number-width: "tabular")
   // Breaks lines in cells by looking at the whole cell, not line by line.
   show table: set par(linebreaks: "optimized")
+  // A single word left on the last line of a cell costs more than in prose.
+  show table: set text(costs: (runt: 1000%))
   show table: it => align(t.table-align, it)
   show figure.where(kind: table): set align(t.table-align)
   show figure.where(kind: table): set figure.caption(position: top)

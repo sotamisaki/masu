@@ -84,7 +84,16 @@ fn explains(block: Option<&Block>) -> bool {
         text.strip_prefix(w).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
     };
     ["where", "with", "here", "in which"].into_iter().any(opens)
+        // A capital starts many sentences; with a symbol in it, it explains one.
+        || ["Where", "Here"].into_iter().any(opens) && i.iter().any(|x| matches!(x, Inline::Math { .. }))
         || ["\u{3053}\u{3053}\u{3067}", "\u{305f}\u{3060}\u{3057}"].iter().any(|w| text.starts_with(w))
+}
+
+/// For blocks that open with a short run of equations followed by their
+/// explanation, the position of the explanation.
+fn explained(blocks: &[Block]) -> Option<usize> {
+    let run = blocks.iter().take_while(|b| matches!(b, Block::Equation { .. })).count();
+    ((1..=4).contains(&run) && explains(blocks.get(run))).then_some(run)
 }
 
 /// A paragraph that announces what follows: it ends with a colon or refers to
@@ -278,10 +287,11 @@ impl Emitter<'_> {
     }
 
     pub fn blocks(&mut self, blocks: &[Block], out: &mut String) {
-        let mut grouped = false;
+        // The index of the paragraph that closes a group of equations.
+        let mut closing = None;
         for (n, block) in blocks.iter().enumerate() {
             match block {
-                Block::Paragraph(i) if leads_in(i, blocks.get(n + 1)) => {
+                Block::Paragraph(i) if closing != Some(n) && leads_in(i, blocks.get(n + 1)) => {
                     // Keeps the indent and the space above that it would have had.
                     let before = n.checked_sub(1).map(|p| &blocks[p]);
                     let indented = matches!(before, Some(Block::Paragraph(_)));
@@ -290,14 +300,18 @@ impl Emitter<'_> {
                     self.inlines(i, out);
                     out.push_str("]\n");
                 }
-                Block::Equation { .. } if explains(blocks.get(n + 1)) => {
+                Block::Equation { .. } if closing.is_none() && explained(&blocks[n..]).is_some() => {
                     // A sticky block does not hold on to an equation here, so
-                    // the two go into one block, closed after the paragraph.
-                    out.push_str("#keep-together[\n");
+                    // they go into one block, closed after the paragraph.
+                    let end = n + explained(&blocks[n..]).unwrap_or_default();
+                    let onward = match &blocks[end] {
+                        Block::Paragraph(i) => leads_in(i, blocks.get(end + 1)),
+                        _ => false,
+                    };
+                    let sticky = if onward { "(sticky: true)" } else { "" };
+                    let _ = writeln!(out, "#keep-together{sticky}[");
                     self.block(block, out);
-                    grouped = true;
-                    out.push('\n');
-                    continue;
+                    closing = Some(end);
                 }
                 Block::Table { caption: None, label: None, .. }
                     if matches!(n.checked_sub(1).and_then(|p| blocks.get(p)), Some(Block::Table { .. })) =>
@@ -308,7 +322,8 @@ impl Emitter<'_> {
                 }
                 _ => self.block(block, out),
             }
-            if std::mem::take(&mut grouped) {
+            if closing == Some(n) {
+                closing = None;
                 out.push_str("]\n");
             }
             out.push('\n');
@@ -602,6 +617,44 @@ mod tests {
         for t in ["Whereas this is new.", "Without it, nothing holds.", "Next we turn to speed."] {
             assert!(!after(t).contains("keep-together"), "{t}");
         }
+    }
+
+    fn equation() -> Block {
+        Block::Equation { typst: "a".into(), label: None, numbered: false }
+    }
+
+    #[test]
+    fn a_capital_opener_explains_only_with_a_symbol() {
+        let after = |tail: Vec<Inline>| {
+            let mut p = vec![Inline::Text("Here ".into())];
+            p.extend(tail);
+            render(&[equation(), Block::Paragraph(p)])
+        };
+        let symbol = Inline::Math { typst: "n".into(), display: false };
+        assert!(after(vec![symbol]).starts_with("#keep-together["));
+        assert!(!after(vec![Inline::Text("we turn to speed.".into())]).contains("keep-together"));
+    }
+
+    #[test]
+    fn a_short_run_of_equations_stays_with_its_explanation() {
+        let why = |t: &str| Block::Paragraph(vec![Inline::Text(t.into())]);
+        let run = |count: usize| {
+            let mut blocks: Vec<Block> = (0..count).map(|_| equation()).collect();
+            blocks.push(why("where a is the value."));
+            render(&blocks)
+        };
+        assert!(run(3).starts_with("#keep-together["));
+        assert_eq!(run(3).matches("keep-together").count(), 1);
+        // Of a long derivation only the last four are held.
+        let long = run(6);
+        assert_eq!(
+            long.split("#keep-together").next().unwrap().matches("#math.equation").count(),
+            2,
+            "{long}"
+        );
+        // An explanation that leads on keeps the group with what follows.
+        let onward = render(&[equation(), why("where a is the value, so that:"), equation()]);
+        assert!(onward.starts_with("#keep-together(sticky: true)["), "{onward}");
     }
 
     #[test]

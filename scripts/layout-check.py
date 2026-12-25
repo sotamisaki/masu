@@ -3,8 +3,10 @@
 
 usage: layout-check.py <masu executable>
 
-Needs `pypdfium2`. Three sweeps:
+Needs `pypdfium2`. The checks:
 - equations, figures and table notes stay with what they belong to;
+- tall tables, listings and derivations: nothing leaves the page;
+- headers of crowded tables: no letter is set over another;
 - tables pushed down a page line by line: no row may vanish or be left alone;
 - two-column documents of growing length: balancing keeps the page count;
 - Japanese text at varying offsets: no line starts or ends where it must not.
@@ -70,6 +72,9 @@ def keeping(work):
         pages = pages_of(build(work, filler + "$$ a = b $$\n\nwhere zqxafter is the value.\n"))
         if not any("zqxafter" in p and "=" in p for p in pages):
             problems.append(f"equation parted from its explanation at offset {offset}")
+        pages = pages_of(build(work, filler + "$$ a = b $$\n\n$$ c = d $$\n\nHere $n$ is zqxrun.\n"))
+        if not any("zqxrun" in p and p.count("=") >= 2 for p in pages):
+            problems.append(f"derivation parted from its explanation at offset {offset}")
         pages = pages_of(build(work, filler + "zqxlead\\\nis given by\n\n$$ a = b $$\n"))
         if not any("zqxlead" in p and "=" in p for p in pages):
             problems.append(f"equation parted from the text that introduces it at offset {offset}")
@@ -82,6 +87,53 @@ def keeping(work):
             problems.append(f"table note missing or repeated at offset {offset}")
         elif not any("zqxnote" in p and "15" in p for p in pages):
             problems.append(f"table note parted from the last row at offset {offset}")
+
+
+def fits(work):
+    """Nothing held in one piece may run off the page or lose a line."""
+    cell = "Reproducible typesetting depends on every input being named. " * 9
+    cases = {
+        f"table of {rows} long rows, {columns} columns": f"---\ncolumns: {columns}\n---\n\n"
+        "| Key | Text |\n|--|--|\n" + "".join(f"| k{i} | {cell} zq{i}end |\n" for i in range(rows))
+        for rows in (3, 9, 12, 16)
+        for columns in (1, 2)
+    }
+    long_line = "word " * 120
+    cases["listing of long lines"] = "```\n" + "".join(f"{long_line} zq{i}end\n" for i in range(12)) + "```\n"
+    cases["tall derivation"] = (
+        "$$ mat(" + "a; " * 30 + "a) $$\n\n" + "$$ mat(" + "b; " * 30 + "b) $$\n\n" + "where zq0end is given.\n"
+    )
+    for name, markdown in cases.items():
+        text = ""
+        for page in build(work, markdown):
+            words = page.get_textpage()
+            content = words.get_text_range()
+            text += content
+            bottoms = [words.get_charbox(i)[1] for i, c in enumerate(content) if not c.isspace()]
+            if bottoms and min(bottoms) < 20:
+                problems.append(f"runs off the page: {name}")
+        for marker in set(re.findall(r"zq\d+end", markdown)):
+            if re.sub(r"\s+", "", text).count(marker) != 1:
+                problems.append(f"{marker} lost or repeated: {name}")
+
+
+def headers(work):
+    """Headers of a crowded table stay inside their columns."""
+    names = ["Capability", "Command line", "Rust library", "Python", "JavaScript", "Model Context Protocol server", "Notes"]
+    rows = [
+        ["Build a document from Markdown", "yes", "yes", "yes", "yes", "yes", "Identical output bytes on every surface for the same inputs and fonts."],
+        ["Verify a manifest", "yes", "yes", "no", "no", "yes", "Reports which input changed."],
+    ]
+    markdown = "".join(f"| {' | '.join(cells)} |\n" for cells in (names, ["--"] * len(names), *rows))
+    for theme in ("academic", "report", "minimal", "specification"):
+        page = build(work, markdown, "--theme", theme)[0].get_textpage()
+        content = page.get_text_range()
+        letters = [(c, page.get_charbox(i)) for i, c in enumerate(content) if c.isalnum()]
+        for (a, (_, low, right, _)), (b, (left, bottom, _, _)) in zip(letters, letters[1:]):
+            # The next letter of the same line starts inside this one.
+            if abs(bottom - low) < 4 and right - 40 < left < right - 1:
+                problems.append(f"letters overlap, {theme}: {a}{b}")
+                break
 
 
 def balance(work):
@@ -109,7 +161,7 @@ def kinsoku(work):
 
 
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, balance, kinsoku):
+    for check in (tables, keeping, fits, headers, balance, kinsoku):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

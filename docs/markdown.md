@@ -67,8 +67,11 @@ at the end, or at `<!-- bibliography -->`.
 
 - A column of numbers without an alignment marker is aligned right, on the
   decimal point. `:--`, `:-:` and `--:` are always honoured.
-- Tables of up to 12 rows are not split. Longer ones keep at least two rows
-  together at each end and repeat the header.
+- Tables of up to 12 rows are not split, unless they are taller than 80% of
+  the page. Longer ones keep at least two rows together at each end, when those
+  rows are low enough to share a page, and repeat the header.
+- A single word left on the last line of a table cell is avoided where another
+  line break allows it.
 - A table that does not fit on one line per row breaks its lines where it comes
   out lowest. One that cannot be narrowed enough, because of long names, is set
   smaller, down to 82%.
@@ -84,7 +87,12 @@ at the end, or at `<!-- bibliography -->`.
   one that refers to the figure or table right after it, and one running into a
   display equation, stays with what follows.
 - A display equation stays with the short paragraph that explains it, one
-  starting with "where", "with", "here", "in which", "ここで" or "ただし".
+  starting with "where", "with", "here", "in which", "ここで" or "ただし", or with
+  "Where" or "Here" when it also has an inline formula. Up to four equations in
+  a row stay together with that paragraph, unless the group is taller than 40%
+  of the page.
+- A code listing of up to 14 lines and 1,200 bytes is not split.
+- `<!-- pagebreak -->` always wins over these rules.
 
 ## Images
 

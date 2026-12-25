@@ -12,4 +12,5 @@ typography for Japanese text. The last page of a multi-column document is
 balanced, lead-in paragraphs stay with what they introduce, numeric table columns
 align, and alerts are weighted by severity. Table columns are sized to reduce
 wrapping, notes in a table are lettered and kept under it, and equations stay
-with the text that explains them.
+with the text that explains them. Nothing held in one piece may run off the
+page: tall tables, listings and derivations break instead.
