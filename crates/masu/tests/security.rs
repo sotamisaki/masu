@@ -25,7 +25,12 @@ fn resources_outside_the_root_are_refused() {
     denied("![x](%2e%2e/secret.png)", "path-denied");
     denied("![x](/etc/hosts)", "path-denied");
     denied("---\nbibliography: ../secret.bib\n---\n[@k]", "path-denied");
-    denied("---\nbibliography: /etc/hosts\n---\nx", "path-denied");
+
+    // An absolute path to a file that exists: what is absent differs by system.
+    let (guard, project) = in_project("");
+    let outside = guard.path().join("secret.bib").display().to_string().replace('\\', "/");
+    write(&project, "paper.md", format!("---\nbibliography: '{outside}'\n---\nx").as_bytes());
+    assert_eq!(codes(compile(&request(&project))), ["path-denied"], "{outside}");
 }
 
 #[cfg(unix)]
