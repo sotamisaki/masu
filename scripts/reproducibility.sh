@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build every example as its front matter asks and print one SHA-256 per
+# Build every example with the theme listed in themes.tsv and print one SHA-256 per
 # document. Each is built three times and rebuilt by `verify`; any difference is
 # a failure, as is a theme other than the one asked for, or a published PDF
 # that no longer matches its source. A few documents are also built with every
@@ -9,6 +9,7 @@
 # usage: reproducibility.sh <masu> <examples-dir> <work-dir>
 set -eu
 bin=$1
+themes=$(cd "$(dirname "$0")" && pwd)/themes.tsv
 examples=$(cd "$2" && pwd)
 mkdir -p "$3"
 work=$(cd "$3" && mktemp -d "$(pwd)/run.XXXXXX")
@@ -27,23 +28,11 @@ hash() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1"; else shasum -a 256 <"$1"; fi | cut -d' ' -f1
 }
 
-# The theme named in the front matter, or the default. Read here rather than
-# asked of the binary, which would only be agreeing with itself.
+# The theme a document is to be built with. A document that is not listed in
+# themes.tsv is a failure, so a new example cannot go unchecked.
 declared() {
-    "$python" - "$1" <<'PY' | tr -d '\r'
-import re, sys
-
-lines = open(sys.argv[1], encoding="utf-8-sig").read().splitlines()
-theme = "academic"
-if lines and lines[0].rstrip() == "---":
-    for line in lines[1:]:
-        if line.rstrip() in ("---", "..."):
-            break
-        found = re.match(r"""theme:\s+(?:"([^"]*)"|'([^']*)'|([^#\s]+))\s*(?:#.*)?$""", line)
-        if found:
-            theme = next(value for value in found.groups() if value is not None)
-print(theme)
-PY
+    awk -F '\t' -v doc="$1" '{ sub(/\r$/, "") } $2 == doc { print $1; found = 1 } END { exit !found }' "$themes" ||
+        { echo "NOT LISTED in $themes: $1" >&2; return 1; }
 }
 
 # Whether the manifest records the theme that was asked for.
@@ -83,7 +72,8 @@ cd "$work/src"
 # Read line by line, so that a name may hold spaces and any other character.
 find . -name '*.md' | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r doc; do
     name=$(printf '%s' "${doc%.md}" | tr / -)
-    build "$doc" "$work/src/${doc%.md}.built.pdf" "$(declared "$doc")"
+    theme=$(declared "$doc")
+    build "$doc" "$work/src/${doc%.md}.built.pdf" "$theme"
     published=$examples/${doc%.md}.pdf
     # Stress samples are built but not published.
     case $doc in stress/*) published= ;; esac

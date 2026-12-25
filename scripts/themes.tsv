@@ -1,0 +1,29 @@
+# The theme each example is to be built with, read by reproducibility.sh.
+# Written by hand, so that the binary under test is not agreeing with itself.
+academic	academic/english-double/paper.md
+academic	academic/english-single/paper.md
+academic	academic/japanese-double/paper.md
+academic	academic/japanese-single/paper.md
+academic	diagrams/diagrams.md
+academic	features/paper.md
+academic	japanese/paper.md
+minimal	minimal/essay.md
+report	report/report.md
+specification	specification/spec.md
+academic	stress/bibliography/bibliography.md
+academic	stress/columns/columns.md
+academic	stress/diagrams/diagrams.md
+academic	stress/equations/equations.md
+academic	stress/long-table/long-table.md
+academic	stress/long-title/long-title.md
+academic	stress/names/it's a (copy) [1] #2/paper.md
+report	stress/names/見本 report/paper.md
+academic	stress/page-breaks/page-breaks.md
+specification	title-rules/bottom.md
+academic	title-rules/japanese.md
+minimal	title-rules/none.md
+academic	title-rules/ruled.md
+report	title-rules/top.md
+academic	typography/fonts/fonts.md
+academic	typography/headings/headings.md
+academic	typography/spacing/spacing.md
