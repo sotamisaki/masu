@@ -46,12 +46,16 @@ PY
 }
 
 # build <document> <output> <expected theme> [option...]
-# The document is relative; the second of the three builds names it in full.
+# Both paths are relative; the second of the three builds names the document in
+# full. Git Bash on Windows does not translate a full path that holds quotes or
+# brackets, so it is written the Windows way here.
 build() {
     doc=$1 out=$2 theme=$3
     shift 3
     first=
-    for input in "$doc" "$work/src/$doc" "$doc"; do
+    full=$work/src/$doc
+    if command -v cygpath >/dev/null 2>&1; then full=$(cygpath -m "$full"); fi
+    for input in "$doc" "$full" "$doc"; do
         "$bin" build "$input" "$@" -o "$out" </dev/null >/dev/null
         sum=$(hash "$out")
         if [ -n "$first" ] && [ "$sum" != "$first" ]; then
@@ -73,11 +77,11 @@ cd "$work/src"
 find . -name '*.md' | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r doc; do
     name=$(printf '%s' "${doc%.md}" | tr / -)
     theme=$(declared "$doc")
-    build "$doc" "$work/src/${doc%.md}.built.pdf" "$theme"
+    build "$doc" "${doc%.md}.built.pdf" "$theme"
     published=$examples/${doc%.md}.pdf
     # Stress samples are built but not published.
     case $doc in stress/*) published= ;; esac
-    if [ -n "$published" ] && ! cmp -s "$published" "$work/src/${doc%.md}.built.pdf"; then
+    if [ -n "$published" ] && ! cmp -s "$published" "${doc%.md}.built.pdf"; then
         echo "STALE: $published (rebuild it with: masu build ${doc} --no-manifest)" >&2
         exit 1
     fi
@@ -86,7 +90,7 @@ done
 for doc in features/paper.md japanese/paper.md title-rules/ruled.md; do
     for theme in academic report minimal specification; do
         name=$(printf '%s' "${doc%.md}" | tr / -)--$theme
-        build "$doc" "$work/src/${doc%.md}--$theme.pdf" "$theme" --theme "$theme"
+        build "$doc" "${doc%.md}--$theme.pdf" "$theme" --theme "$theme"
         echo "$first  $name"
     done
 done
