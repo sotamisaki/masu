@@ -37,6 +37,24 @@ In every theme, headers stay on one line (a long title or section name is cut
 with an ellipsis), wrapped titles and headings get lines of similar length, and
 sections are separated by space rather than rules.
 
+## Lines
+
+Lines only show structure, and their weight says which kind:
+
+| Role | Weight and grey | Used for |
+|------|-----------------|----------|
+| Structure | 0.6 pt, mid grey | top and bottom of a table |
+| Division | 0.4 pt, light grey | under a table header, grid lines, footnotes |
+| Severity | 0.6 to 2.4 pt | alerts, heavier with consequence |
+
+The differences are in weight and lightness, so they survive monochrome print.
+
+Images are placed as they are: Masu does not restyle a figure. For figures that
+sit well with the built-in themes, at their printed size use frames around
+0.6 pt in grey (`#8c8c8c`), connectors a step darker (`#555555`) with small
+filled arrowheads, and labels in near-black at about the size of the body text.
+`examples/features/figure.svg` is drawn this way.
+
 ## Design tokens
 
 Sizes, spacing and behaviour are tokens with shared defaults. Override any of

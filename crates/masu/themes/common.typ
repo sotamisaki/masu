@@ -75,7 +75,7 @@
 
 #let task-box(done) = {
   box(
-    width: 0.72em, height: 0.72em, stroke: 0.6pt, baseline: 0.02em,
+    width: 0.72em, height: 0.72em, stroke: 0.6pt + muted, baseline: 0.02em,
     if done { align(center + horizon, text(size: 0.65em)[✓]) },
   )
   h(0.45em)
@@ -148,64 +148,175 @@
   block(width: high, body)
 })
 
-// The first and last two rows of a longer table stay together, so that no
-// single row is left behind at a break. A column of no width holds them.
-// (A "continued" label is not possible: context in a repeated header makes the
-// layout engine drop rows.)
-#let data-table(columns: 1, align: (), header: (), ..cells) = {
-  let cells = cells.pos()
-  let rows = int(cells.len() / columns)
-  let guard = rows >= 4
-  let lead = if guard { 1 } else { 0 }
-  let booktabs = cfg.table-style != "grid"
-  let body = if not guard { cells } else {
-    range(rows).map(r => {
-      let holder = if r == 0 or r == rows - 2 {
-        (table.cell(rowspan: 2, breakable: false, []),)
-      } else if r == 1 or r == rows - 1 { () } else { ([],) }
-      holder + cells.slice(r * columns, (r + 1) * columns)
-    }).flatten()
-  }
-  let head = if guard { ([],) } else { () } + header.map(strong)
-  // Without vertical rules the outer padding goes, and the table shares the
-  // left edge of the text.
-  let inset(x, y) = if x < lead { 0pt } else {
-    (
-      left: if booktabs and x == lead { 0.2em } else { 0.8em },
-      right: if booktabs and x == columns + lead - 1 { 0.2em } else { 0.8em },
-      y: 0.45em,
-    )
-  }
-  let widths = (0pt,) * lead + (auto,) * columns
-  let aligns = (left,) * lead + align
-  let result = if booktabs {
-    table(
-      columns: widths, align: aligns, inset: inset, stroke: none,
-      table.hline(stroke: table-rule),
-      table.header(..head, table.hline(stroke: hairline)),
-      ..body,
-      table.hline(stroke: table-rule),
-    )
-  } else {
-    table(columns: widths, align: aligns, inset: inset, stroke: hairline, table.header(..head), ..body)
-  }
-  // A short table is read as one piece.
-  if rows <= 12 { block(width: 100%, breakable: false, result) } else { result }
-}
-
-// ---------------------------------------------------------------------------
-// Running header and footer.
-
-// The words of some content, for places that hold a single line.
+// The words of some content, for places that hold a single line,
+// and for measuring.
 #let words(it) = {
   if type(it) == str { it }
   else if it.has("text") { words(it.text) }
-  else if it.has("children") { it.children.map(words).join("") }
+  else if it.has("children") { it.children.map(words).join("", default: "") }
   else if it.has("body") { words(it.body) }
   else if it.func() == [ ].func() { " " }
   else if it.func() == smartquote { if it.double { "\"" } else { "'" } }
   else { "…" }
 }
+
+#let table-size = if cfg.columns > 1 { 0.86em } else { 0.93em }
+
+// A note in a table is lettered and stays under the table, apart from the
+// numbered footnotes of the text.
+#let table-mark(letter, hang: false) = if hang { box(width: 0pt, super(letter)) } else { super(letter) }
+
+#let keep-together(body) = block(width: 100%, breakable: false, body)
+
+// The pieces of a cell that a line cannot be broken inside, each set as it will
+// appear, so that monospace names are measured as monospace.
+#let unbreakable(it) = {
+  if type(it) == str {
+    it.split(regex("[\s\p{Han}\p{Hiragana}\p{Katakana}、。（）]+")).map(w => [#w])
+  } else if it.func() == raw { it.text.split(regex("\s+")).map(w => raw(w)) }
+  else if it.has("text") { unbreakable(it.text) }
+  else if it.has("children") { it.children.map(unbreakable).join(default: ()) }
+  else if it.has("body") { unbreakable(it.body) }
+  else { () }
+}
+
+// Column widths for a table that does not fit on one line per row: columns that
+// are narrow anyway keep their content whole, and the others share the rest in
+// proportion to what they hold. `ease` below 1 favours the smaller ones.
+#let share-widths(natural, least, room, ease) = {
+  let fixed = ()
+  for _ in natural {
+    let free = range(natural.len()).filter(i => not fixed.contains(i))
+    if free.len() == 0 { break }
+    let rest = room - fixed.map(i => natural.at(i)).sum(default: 0pt)
+    let fits = free.filter(i => natural.at(i) <= rest / free.len())
+    if fits.len() == 0 { break }
+    fixed += fits
+  }
+  let free = range(natural.len()).filter(i => not fixed.contains(i))
+  if free.len() == 0 { return none }
+  let rest = room - fixed.map(i => natural.at(i)).sum(default: 0pt)
+  let spare = rest - free.map(i => least.at(i)).sum(default: 0pt)
+  if spare <= 0pt { return none }
+  let weight = i => calc.pow((natural.at(i) - least.at(i)).pt(), ease)
+  let total = free.map(weight).sum()
+  if total == 0 { return none }
+  range(natural.len()).map(i => {
+    if fixed.contains(i) { natural.at(i) } else { least.at(i) + spare * (weight(i) / total) }
+  })
+}
+
+// The first and last two rows of a longer table stay together, so that no
+// single row is left behind at a break. A column of no width holds them.
+// (A "continued" label is not possible: context in a repeated header makes the
+// layout engine drop rows.)
+#let data-table(columns: 1, align: (), header: (), notes: (), ..cells) = layout(area => {
+  let cells = cells.pos()
+  let rows = int(cells.len() / columns)
+  let guard = rows >= 4
+  let lead = if guard { 1 } else { 0 }
+  let booktabs = cfg.table-style != "grid"
+  let outer = 0.2em
+  let inner = 0.8em
+  // Without vertical rules the outer padding goes, and the table shares the
+  // left edge of the text.
+  let inset(x, y) = if x < lead { 0pt } else {
+    (
+      left: if booktabs and x == lead { outer } else { inner },
+      right: if booktabs and x == columns + lead - 1 { outer } else { inner },
+      y: 0.45em,
+    )
+  }
+
+  // What each column would take on one line, and its longest unbreakable word.
+  let sized(body) = measure(text(size: table-size, number-width: "tabular", body)).width
+  let padding(i) = measure(text(size: table-size, {
+    box(width: if booktabs and i == 0 { outer } else { inner })
+    box(width: if booktabs and i == columns - 1 { outer } else { inner })
+  })).width + 0.5pt
+  let column(i) = (strong(header.at(i)),) + range(rows).map(r => cells.at(r * columns + i))
+  let natural = range(columns).map(i => calc.max(..column(i).map(sized)) + padding(i))
+  let least = range(columns).map(i => {
+    let widest = column(i).map(cell => {
+      let japanese = words(cell).contains(regex("[\p{Han}\p{Hiragana}\p{Katakana}]"))
+      let floor = if japanese { sized([漢字漢字]) } else { 0pt }
+      calc.max(floor, ..unbreakable(cell).map(sized))
+    })
+    calc.min(natural.at(i), calc.max(..widest) + padding(i))
+  })
+
+  let head = if guard { ([],) } else { () } + header.map(strong)
+  let make(widths) = {
+    let body = if not guard { cells } else {
+      range(rows).map(r => {
+        let holder = if r == 0 {
+          (table.cell(rowspan: 2, breakable: false, []),)
+        } else if r == rows - 2 {
+          (table.cell(rowspan: if notes.len() > 0 { 3 } else { 2 }, breakable: false, []),)
+        } else if r == 1 or r == rows - 1 { () } else { ([],) }
+        holder + cells.slice(r * columns, (r + 1) * columns)
+      }).flatten()
+    }
+    let below = if notes.len() == 0 { () } else {
+      (table.cell(
+        colspan: columns, align: left, stroke: none,
+        inset: (x: if booktabs { outer } else { inner }, top: 0.5em, bottom: 0.2em),
+        {
+          set text(size: 0.92em, fill: muted)
+          set par(justify: false, first-line-indent: 0pt, hanging-indent: 0.9em, spacing: 0.5em)
+          for (letter, note) in notes { par({ super(letter); h(0.3em); note }) }
+        },
+      ),)
+    }
+    let shape = (
+      columns: (0pt,) * lead + widths, align: (left,) * lead + align, inset: inset,
+      stroke: if booktabs { none } else { hairline },
+    )
+    table(
+      ..shape,
+      table.hline(stroke: table-rule),
+      table.header(..head, table.hline(stroke: hairline)),
+      ..body,
+      table.hline(stroke: table-rule),
+      ..below,
+    )
+  }
+
+  // Break lines where the table comes out lowest.
+  let room = area.width
+  let total = natural.sum()
+  let widths = (auto,) * columns
+  // A table whose columns cannot be narrowed enough is set a little smaller
+  // rather than running into the margin.
+  let scale = if least.sum() > room { calc.max(0.82, room / least.sum()) } else { 1 }
+  if scale < 1 {
+    widths = least.map(w => w * scale)
+  } else if total > room {
+    let height(w) = measure(block(width: room, text(size: table-size, number-width: "tabular", make(w)))).height
+    // The engine's own widths share the room evenly among the wide columns.
+    // Where that would cut a word, any width that does not is better.
+    let even = share-widths(natural, (0pt,) * columns, room, 0)
+    let cut = even != none and range(columns).any(i => even.at(i) < least.at(i))
+    let best = if cut { float.inf * 1pt } else { height(widths) }
+    for ease in (1.0, 0.5) {
+      let candidate = share-widths(natural, least, room, ease)
+      if candidate != none {
+        let h = height(candidate)
+        if h < best - 1pt { (widths, best) = (candidate, h) }
+      }
+    }
+  } else if notes.len() > 0 {
+    // Fixed widths, so that a long note wraps and does not widen a column.
+    let grow = calc.max(1, calc.min(room, size * 18) / total)
+    widths = natural.map(w => w * grow)
+  }
+  let result = text(size: scale * 1em, make(widths))
+  // A short table is read as one piece.
+  if rows <= 12 { block(width: 100%, breakable: false, result) } else { result }
+})
+
+// ---------------------------------------------------------------------------
+// Running header and footer.
 
 // Cut with an ellipsis to fit `width`. Call inside `context`.
 #let fitted(text, width) = {
@@ -530,7 +641,9 @@
   )
 
   show table: set par(justify: false, first-line-indent: 0pt, leading: if japanese { 0.7em } else { 0.55em })
-  show table: set text(size: if cfg.columns > 1 { 0.86em } else { 0.93em }, number-width: "tabular")
+  show table: set text(size: table-size, number-width: "tabular")
+  // Breaks lines in cells by looking at the whole cell, not line by line.
+  show table: set par(linebreaks: "optimized")
   show table: it => align(t.table-align, it)
   show figure.where(kind: table): set align(t.table-align)
   show figure.where(kind: table): set figure.caption(position: top)

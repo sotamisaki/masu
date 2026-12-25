@@ -60,8 +60,35 @@ fn plain(list: &[Inline], out: &mut String) {
     }
 }
 
-/// A paragraph that announces what follows: it ends with a colon before a list,
-/// quotation, listing or table, or it runs into a displayed equation.
+/// Whether the inline content refers to the labelled element.
+fn refers_to(list: &[Inline], label: &str) -> bool {
+    list.iter().any(|i| match i {
+        Inline::Ref { label: l } => l == label,
+        Inline::Emph(c) | Inline::Strong(c) | Inline::Strike(c) | Inline::Link { content: c, .. } => {
+            refers_to(c, label)
+        }
+        _ => false,
+    })
+}
+
+/// A short paragraph that reads on from the equation before it and explains it.
+fn explains(block: Option<&Block>) -> bool {
+    let Some(Block::Paragraph(i)) = block else { return false };
+    let mut text = String::new();
+    plain(i, &mut text);
+    let text = text.trim_start();
+    if text.chars().count() > 400 {
+        return false;
+    }
+    let opens = |w: &str| {
+        text.strip_prefix(w).is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+    };
+    ["where", "with", "here", "in which"].into_iter().any(opens)
+        || ["\u{3053}\u{3053}\u{3067}", "\u{305f}\u{3060}\u{3057}"].iter().any(|w| text.starts_with(w))
+}
+
+/// A paragraph that announces what follows: it ends with a colon or refers to
+/// the figure or table after it, or it runs into a displayed equation.
 fn leads_in(paragraph: &[Inline], next: Option<&Block>) -> bool {
     let mut text = String::new();
     plain(paragraph, &mut text);
@@ -71,7 +98,11 @@ fn leads_in(paragraph: &[Inline], next: Option<&Block>) -> bool {
     }
     match next {
         Some(Block::Equation { .. }) => true,
-        Some(Block::List { .. } | Block::Code { .. } | Block::Quote(_) | Block::Table { .. }) => {
+        Some(Block::Figure { label, .. } | Block::Table { label, .. }) => {
+            label.as_deref().is_some_and(|l| refers_to(paragraph, l))
+                || text.trim_end().ends_with([':', '\u{ff1a}'])
+        }
+        Some(Block::List { .. } | Block::Code { .. } | Block::Quote(_)) => {
             text.trim_end().ends_with([':', '\u{ff1a}'])
         }
         _ => false,
@@ -110,6 +141,25 @@ fn numeric_column(rows: &[Vec<Vec<Inline>>], column: usize) -> Option<usize> {
     places
 }
 
+#[derive(Default)]
+pub struct TableNotes {
+    notes: Vec<String>,
+    /// The marker hangs outside the cell, so that numbers stay aligned.
+    hang: bool,
+}
+
+/// a, b, … z, aa, ab, …
+fn letters(mut n: usize) -> String {
+    let mut out = String::new();
+    loop {
+        out.insert(0, char::from(b'a' + u8::try_from(n % 26).unwrap_or(0)));
+        if n < 26 {
+            return out;
+        }
+        n = n / 26 - 1;
+    }
+}
+
 pub struct Emitter<'a> {
     pub assets: &'a [Asset],
     pub number_equations: bool,
@@ -117,6 +167,8 @@ pub struct Emitter<'a> {
     pub multicolumn: bool,
     /// Where the bibliography goes, already rendered; consumed once.
     pub bibliography: Option<String>,
+    /// While a table is rendered, its footnotes are collected here.
+    pub table_notes: Option<TableNotes>,
 }
 
 impl Emitter<'_> {
@@ -169,13 +221,24 @@ impl Emitter<'_> {
                     }
                 }
                 Inline::Footnote(blocks) => {
-                    out.push_str("#footnote[");
+                    let table = self.table_notes.take();
+                    let mut body = String::new();
                     // A block paragraph would push the text below its number.
                     match blocks.as_slice() {
-                        [Block::Paragraph(i)] => self.inlines(i, out),
-                        _ => self.blocks(blocks, out),
+                        [Block::Paragraph(i)] => self.inlines(i, &mut body),
+                        _ => self.blocks(blocks, &mut body),
                     }
-                    out.push_str("];");
+                    if let Some(mut table) = table {
+                        let index = table.notes.iter().position(|n| *n == body).unwrap_or_else(|| {
+                            table.notes.push(body);
+                            table.notes.len() - 1
+                        });
+                        let _ =
+                            write!(out, "#table-mark({}, hang: {});", string(&letters(index)), table.hang);
+                        self.table_notes = Some(table);
+                    } else {
+                        let _ = write!(out, "#footnote[{body}];");
+                    }
                 }
                 Inline::Cite { key, supplement, prose } => {
                     let _ = write!(out, "#cite(label({})", string(key));
@@ -215,6 +278,7 @@ impl Emitter<'_> {
     }
 
     pub fn blocks(&mut self, blocks: &[Block], out: &mut String) {
+        let mut grouped = false;
         for (n, block) in blocks.iter().enumerate() {
             match block {
                 Block::Paragraph(i) if leads_in(i, blocks.get(n + 1)) => {
@@ -226,7 +290,26 @@ impl Emitter<'_> {
                     self.inlines(i, out);
                     out.push_str("]\n");
                 }
+                Block::Equation { .. } if explains(blocks.get(n + 1)) => {
+                    // A sticky block does not hold on to an equation here, so
+                    // the two go into one block, closed after the paragraph.
+                    out.push_str("#keep-together[\n");
+                    self.block(block, out);
+                    grouped = true;
+                    out.push('\n');
+                    continue;
+                }
+                Block::Table { caption: None, label: None, .. }
+                    if matches!(n.checked_sub(1).and_then(|p| blocks.get(p)), Some(Block::Table { .. })) =>
+                {
+                    // The rules of two tables in a row must not read as one.
+                    out.push_str("#v(0.7em)\n");
+                    self.block(block, out);
+                }
                 _ => self.block(block, out),
+            }
+            if std::mem::take(&mut grouped) {
+                out.push_str("]\n");
             }
             out.push('\n');
         }
@@ -314,12 +397,16 @@ impl Emitter<'_> {
                     aligns.len(),
                     names.join(", ")
                 );
+                self.table_notes = Some(TableNotes::default());
                 for cell in header {
                     let _ = write!(table, "{},", self.content(cell));
                 }
                 table.push_str("), ");
                 for row in rows {
-                    for (cell, (_, places)) in row.iter().zip(&columns) {
+                    for (cell, (align, places)) in row.iter().zip(&columns) {
+                        if let Some(notes) = &mut self.table_notes {
+                            notes.hang = *align == "right";
+                        }
                         let mut content = self.content(cell);
                         let mut text = String::new();
                         plain(cell, &mut text);
@@ -333,6 +420,14 @@ impl Emitter<'_> {
                         }
                         let _ = write!(table, "{content},");
                     }
+                }
+                let notes = self.table_notes.take().unwrap_or_default().notes;
+                if !notes.is_empty() {
+                    table.push_str(" notes: (");
+                    for (n, note) in notes.iter().enumerate() {
+                        let _ = write!(table, "({}, [{note}]),", string(&letters(n)));
+                    }
+                    table.push(')');
                 }
                 table.push(')');
                 if caption.is_none() && label.is_none() {
@@ -399,8 +494,14 @@ mod tests {
     fn emit(a: &str, b: &str) -> String {
         let mut out = String::new();
         let list = [Inline::Text(a.into()), Inline::SoftBreak, Inline::Text(b.into())];
-        Emitter { assets: &[], number_equations: true, multicolumn: false, bibliography: None }
-            .inlines(&list, &mut out);
+        Emitter {
+            assets: &[],
+            number_equations: true,
+            multicolumn: false,
+            bibliography: None,
+            table_notes: None,
+        }
+        .inlines(&list, &mut out);
         out
     }
 
@@ -435,12 +536,72 @@ mod tests {
             },
         ];
         let mut out = String::new();
-        Emitter { assets: &[], number_equations: true, multicolumn: false, bibliography: None }
-            .blocks(&blocks, &mut out);
+        Emitter {
+            assets: &[],
+            number_equations: true,
+            multicolumn: false,
+            bibliography: None,
+            table_notes: None,
+        }
+        .blocks(&blocks, &mut out);
         assert!(out.starts_with("#lead-in(indented: false, after-heading: false)["), "{out}");
         // Numbers align right only where the author chose nothing.
         assert!(out.contains("align: (left, right, left,)"), "{out}");
         assert!(out.contains("[#\"3\";#hide[#\".00\";];]"), "{out}");
+    }
+
+    fn render(blocks: &[Block]) -> String {
+        let mut out = String::new();
+        Emitter {
+            assets: &[],
+            number_equations: true,
+            multicolumn: false,
+            bibliography: None,
+            table_notes: None,
+        }
+        .blocks(blocks, &mut out);
+        out
+    }
+
+    #[test]
+    fn notes_in_a_table_are_lettered_and_stay_with_it() {
+        let text = |t: &str| Inline::Text(t.into());
+        let note = |t: &str| Inline::Footnote(vec![Block::Paragraph(vec![text(t)])]);
+        let out = render(&[
+            Block::Paragraph(vec![text("Body"), note("page note")]),
+            Block::Table {
+                aligns: vec![Align::Left, Align::Right],
+                header: vec![vec![text("a")], vec![text("b")]],
+                rows: vec![vec![vec![text("x"), note("same")], vec![text("1"), note("same")]]],
+                caption: None,
+                label: None,
+            },
+        ]);
+        assert_eq!(out.matches("#footnote[").count(), 1, "{out}");
+        assert_eq!(out.matches("#table-mark(\"a\", hang: false)").count(), 1, "{out}");
+        assert_eq!(out.matches("#table-mark(\"a\", hang: true)").count(), 1, "{out}");
+        assert_eq!(out.matches("notes: ((\"a\", [").count(), 1, "{out}");
+    }
+
+    #[test]
+    fn note_letters_continue_past_z() {
+        assert_eq!([0, 25, 26, 27, 52].map(letters), ["a", "z", "aa", "ab", "ba"]);
+    }
+
+    #[test]
+    fn an_equation_is_grouped_with_its_explanation_only() {
+        let after = |t: &str| {
+            render(&[
+                Block::Equation { typst: "a".into(), label: None, numbered: false },
+                Block::Paragraph(vec![Inline::Text(t.into())]),
+            ])
+        };
+        for t in ["where a is the value.", "ここで a は値である。", "ただし a > 0 とする。"] {
+            assert!(after(t).starts_with("#keep-together["), "{t}");
+        }
+        for t in ["Whereas this is new.", "Without it, nothing holds.", "Next we turn to speed."] {
+            assert!(!after(t).contains("keep-together"), "{t}");
+        }
     }
 
     #[test]

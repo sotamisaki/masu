@@ -69,12 +69,22 @@ at the end, or at `<!-- bibliography -->`.
   decimal point. `:--`, `:-:` and `--:` are always honoured.
 - Tables of up to 12 rows are not split. Longer ones keep at least two rows
   together at each end and repeat the header.
+- A table that does not fit on one line per row breaks its lines where it comes
+  out lowest. One that cannot be narrowed enough, because of long names, is set
+  smaller, down to 82%.
+- A footnote referenced from a table cell becomes a lettered note under that
+  table, once per distinct text. On a table that runs over pages the notes
+  follow the last row. Footnotes in the text and in captions stay at the foot
+  of the page.
 - In columns, a captioned table of five or more columns and at most 25 rows
   spans the page.
 - Alerts grow stronger with consequence: `NOTE` and `TIP` are quiet,
   `IMPORTANT` takes the accent, `WARNING` and `CAUTION` have a heavier rule.
 - A short paragraph ending in a colon before a list, quotation, code or table,
-  and a paragraph running into a display equation, stays with what follows.
+  one that refers to the figure or table right after it, and one running into a
+  display equation, stays with what follows.
+- A display equation stays with the short paragraph that explains it, one
+  starting with "where", "with", "here", "in which", "ここで" or "ただし".
 
 ## Images
 

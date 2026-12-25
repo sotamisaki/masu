@@ -4,6 +4,7 @@
 usage: layout-check.py <masu executable>
 
 Needs `pypdfium2`. Three sweeps:
+- equations, figures and table notes stay with what they belong to;
 - tables pushed down a page line by line: no row may vanish or be left alone;
 - two-column documents of growing length: balancing keeps the page count;
 - Japanese text at varying offsets: no line starts or ends where it must not.
@@ -56,6 +57,33 @@ def tables(work):
                     problems.append(f"bad break, {case}")
 
 
+def pages_of(document):
+    return [re.sub(r"\s+", "", page.get_textpage().get_text_range()) for page in document]
+
+
+def keeping(work):
+    (work / "f.svg").write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120"><rect width="300" height="120" fill="none" stroke="#888"/></svg>'
+    )
+    for offset in range(20, 56):
+        filler = "x\\\n" * offset + "x\n\n"
+        pages = pages_of(build(work, filler + "$$ a = b $$\n\nwhere zqxafter is the value.\n"))
+        if not any("zqxafter" in p and "=" in p for p in pages):
+            problems.append(f"equation parted from its explanation at offset {offset}")
+        pages = pages_of(build(work, filler + "zqxlead\\\nis given by\n\n$$ a = b $$\n"))
+        if not any("zqxlead" in p and "=" in p for p in pages):
+            problems.append(f"equation parted from the text that introduces it at offset {offset}")
+        pages = pages_of(build(work, filler + "zqxintro, see @fig:a.\n\n![A](f.svg){#fig:a}\n\nTail.\n"))
+        if not any("zqxintro" in p and "Figure1:" in p.replace(".", ":") for p in pages):
+            problems.append(f"figure parted from the text that introduces it at offset {offset}")
+        rows = "".join(f"| {i}[^n] | b |\n" for i in range(16))
+        pages = pages_of(build(work, f"{filler}| A | B |\n|--|--|\n{rows}\n[^n]: zqxnote.\n"))
+        if sum(p.count("zqxnote") for p in pages) != 1:
+            problems.append(f"table note missing or repeated at offset {offset}")
+        elif not any("zqxnote" in p and "15" in p for p in pages):
+            problems.append(f"table note parted from the last row at offset {offset}")
+
+
 def balance(work):
     sentence = "Reproducible typesetting depends on every input being named and local. "
     for sections in range(1, 22):
@@ -81,7 +109,7 @@ def kinsoku(work):
 
 
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, balance, kinsoku):
+    for check in (tables, keeping, balance, kinsoku):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

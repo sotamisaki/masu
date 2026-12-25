@@ -536,8 +536,13 @@ fn compile_inner(request: &Request) -> Result<Output> {
         warnings.push(Diagnostic::warning("invalid-doi", format!("`{d}` does not look like a DOI")));
     }
 
-    let mut emitter =
-        Emitter { assets: &document.assets, number_equations, multicolumn: columns > 1, bibliography: None };
+    let mut emitter = Emitter {
+        assets: &document.assets,
+        number_equations,
+        multicolumn: columns > 1,
+        bibliography: None,
+        table_notes: None,
+    };
     let abstract_content = match &abstract_parsed {
         Some(a) => {
             let mut out = String::from("[\n");
