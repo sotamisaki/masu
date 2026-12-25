@@ -19,6 +19,20 @@ specifications, in English and Japanese.
 > **Status: 0.1.0, not published yet.** No release or registry package exists at
 > the time of writing. Build from source as below.
 
+## The name
+
+Masu is named after the 枡 (*masu*), a traditional Japanese measuring box used
+to measure a fixed volume of rice, sake and the like accurately. The name
+carries that idea over to document generation:
+
+- **Consistency**: documents are typeset to a common standard.
+- **Reproducibility**: the same input and settings give the same output.
+- **Standardization**: the result should not depend on the machine it runs on.
+- **Simplicity**: complex typesetting is offered as a simple tool.
+
+Just as a 枡 measures a fixed volume, Masu turns Markdown into PDF by a fixed
+standard. In a phrase: **a tool that sets documents by the same measure.**
+
 ## Quick start
 
 ```sh
@@ -69,8 +83,8 @@ Samples of all four, with their PDFs, are in
 | [Contributing](CONTRIBUTING.md) | [Release process](docs/release.md) |
 | [Dependencies and licenses](docs/licenses.md) | [Changelog](CHANGELOG.md) |
 
-日本語の文書は `language: ja` を指定すると、和文フォントと日本語の見出し語で組版します。
-例は [examples/japanese/paper.md](examples/japanese/paper.md) にあります。
+For Japanese documents, set `language: ja` to typeset with Japanese fonts and
+Japanese labels. See [examples/japanese/paper.md](examples/japanese/paper.md).
 
 ## License
 
