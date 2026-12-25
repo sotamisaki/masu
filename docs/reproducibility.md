@@ -35,28 +35,34 @@ differences alone do not fail verification.
 
 ## Measurements
 
-Masu 0.1.0, 2026-12-25. Each document was built three times and checked
-with `verify --rebuild` (`scripts/reproducibility.sh`).
+Masu 0.1.0, 2026-12-25. `scripts/reproducibility.sh` builds every example three
+times, checks each with `verify --rebuild` and prints these hashes.
 
 | Document | SHA-256 |
 |---|---|
-| `examples/features` (academic) | `eedce135030b864ed3d01a4ff0f60aa0999be5106a9c8bb6b0c1df9dafcf5559` |
-| `examples/japanese` (academic) | `34b4bc295b09d19aec41e4b64741bbd3a1980da956415b98eb743c9a024096b3` |
-| `examples/specification` (specification) | `76b597fba460da0921008192c8bd4d5b5781a39c769add3202eed7858b92ac3d` |
-| `examples/title-rules/ruled` (academic) | `b5740dd1efea50c4b486927d736b31e675a0660976d917e98d4ff02f4ea29bbe` |
-| `examples/diagrams` (academic) | `2ceda2b686908869ea18f6d67616696059c022def9812d1472cdd7348bf4e7ab` |
+| `academic-english-double-paper` | `11ed64c0c1be19543060de7ed3292aea6e516ece0376b02113a599e537944d29` |
+| `academic-english-single-paper` | `332a40745e4114992d9a63556025511948bfeb56606fc3062023a73e61ea69c1` |
+| `academic-japanese-double-paper` | `68c48fa6a3b4b47eb73fc3716790962d224889ea3576b0452e36f32ff3d69ba5` |
+| `academic-japanese-single-paper` | `0a0c5b0346d396f8b5e5b09e070e5483eb54c93ed7c9bb4209bc0f51af73e45b` |
+| `diagrams-diagrams` | `9c648a7322c44cadadc11b33f212c4c7b1b826c3c1c9241780eb41cb28169932` |
+| `features-paper` | `da5d9b288c9f9b3572c4087531a154f9fb22c86064c2e19d458eb88885a2c697` |
+| `japanese-paper` | `f9c55c2b76c2fd01a7c103f99e0bde29aed04c0c390a35302fe2970dc0713f06` |
+| `specification-spec` | `fef299c13615f5bfb951bd60496153b4fe4444aeee517f041d538aa059649516` |
+| `stress-bibliography-bibliography` | `3c7ebf56244c80ba52af6d269161bf3869b983d546e523be8e8172447e84111f` |
+| `stress-equations-equations` | `486f7fae6576a549c494f374419b090d146445e90b303e2cd6a0689481cec42d` |
+| `stress-long-table-long-table` | `470b8e33e178dbfe2f68bc742cf9924554eca554d4b9b219a2df9c536dbffa98` |
+| `stress-long-title-long-title` | `c230bc0e892cf98b62a8a963f727bbb20b6a5ae07b8749cefcf213f760b99ed7` |
+| `stress-page-breaks-page-breaks` | `bb5da25b7ac294a057d39c5ca423ef6b26fe830cd64eca54702bfffd157d2632` |
+| `title-rules-bottom` | `abe7f617f57233de4f5dc4a9a46da3770f93aa478c9a9f213857888b1bc36b87` |
+| `title-rules-japanese` | `1d080778f3fc30247ed8185ed1fe84197cc3b57a14c97ba3bbe02593d0a65c55` |
+| `title-rules-none` | `749a08bb32b45a118198cc07a52fdacd1a618704c0ada79ac6d2f882954a3c5a` |
+| `title-rules-ruled` | `13cdf89f50fdf66771f65e3f7a8eab31b3325b7cc9b756aae16fb056124284d2` |
+| `title-rules-top` | `a6094df6cede6661387d90e5bd15aab2bd6abc500212f57cf4943c42a018a97d` |
+| `typography-fonts-fonts` | `2c11dab396a544e62cc1db14fa64b8e1ceea0b03535f42d899b5232fc53816b6` |
+| `typography-headings-headings` | `8403505a238a2c414cff04aeccdca69aa01c33f7600483f2bc38f06d66e8ee62` |
+| `typography-spacing-spacing` | `1448ecc3c8b1fe0542e34c26ec07fb018773c5a8716d8f526b2f42138edcb67b` |
 
-All five hashes were identical in every environment below.
-
-| Environment | How it ran |
-|---|---|
-| macOS arm64 (macOS 15) | native |
-| macOS arm64, network denied with `sandbox-exec` | native |
-| macOS x86-64 | under Rosetta 2, not on Intel hardware |
-| Linux arm64, Alpine 3.22 | container on an arm64 Mac, no network, non-root |
-| Linux x86-64, Alpine 3.22 | emulated container, no network, non-root |
-
-**Not measured:** Windows (the executables were cross-compiled and have never
-been run), x86-64 hardware, glibc-based distributions beyond the package checks,
-hosted AI sandboxes, and GitHub Actions. The CI workflow is written to compare
-all six targets natively but has not run.
+These were measured natively on macOS arm64. CI runs the same script on all six
+targets and fails if a hash differs between them; it has not yet run on this
+version of the layout. Measurements of the earlier layout under Rosetta 2 and in
+Linux containers no longer apply and have not been repeated.

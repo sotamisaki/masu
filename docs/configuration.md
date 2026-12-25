@@ -77,6 +77,14 @@ is used.
 | `page_numbers` | shown once there is more than one page |
 | `header`, `footer` | per theme; a theme's header never appears on the first page |
 
+The `academic` theme's page depends on the number of columns, unless you set
+`margin` or `font_size` yourself:
+
+| Columns | `margin` | `font_size` |
+|---|---|---|
+| 1 | `25mm 30mm 27mm` | `10.5pt` |
+| 2 or 3 | `23mm 22mm 25mm` | `10pt` |
+
 `{section}` is the number and title of the first top-level section starting on
 the page, or else of the one continuing onto it.
 
@@ -116,7 +124,7 @@ title_rule = "ruled"
 
 The rules span the text block, also over columns, and enclose the title and the
 subtitle; authors and the abstract follow outside them. The upper rule is
-1.5 pt in dark grey and the lower 0.6 pt in mid grey, so the two stay distinct
+1.1 pt in dark grey and the lower 0.5 pt in mid grey, so the two stay distinct
 in monochrome. A document without `title` whose single top-level heading serves
 as its title is ruled the same way. A document with neither gets no rule.
 

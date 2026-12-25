@@ -3,7 +3,18 @@
 A theme is a directory containing:
 
 - `theme.typ`, exporting `theme(body)`;
-- optionally `theme.toml` with default [settings](configuration.md).
+- optionally `theme.toml` with default [settings](configuration.md). A
+  `[two_columns]` table in it holds the defaults that apply, over the others,
+  when the document has more than one column:
+
+  ```toml
+  margin = "25mm 30mm 27mm"
+  font_size = "10.5pt"
+
+  [two_columns]
+  margin = "23mm 22mm 25mm"
+  font_size = "10pt"
+  ```
 
 ```typst
 #import "/common.typ": *
@@ -30,7 +41,9 @@ may change between versions.
 
 All four share these rules: heading levels the document does not use are left
 out of the numbers, and a single top-level heading that opens a document without
-a `title` is set as its title. In Japanese, headings use a sans face, lines are
+a `title` is set as its title. The highest heading level the text uses is set
+as the first level, so a paper written from `##` looks the same as one written
+from `#`. A wrapped numbered heading lines up under its first letter. In Japanese, headings use a sans face, lines are
 more open, and alert labels and dates are written in Japanese.
 
 In every theme, headers stay on one line (a long title or section name is cut
@@ -46,7 +59,7 @@ Lines only show structure, and their weight says which kind:
 | Structure | 0.6 pt, mid grey | top and bottom of a table |
 | Division | 0.4 pt, light grey | under a table header, grid lines, footnotes |
 | Severity | 0.6 to 2.4 pt | alerts, heavier with consequence |
-| Title | 1.5 pt dark above, 0.6 pt mid below | only with [`title_rule`](configuration.md#title-rules) |
+| Title | 1.1 pt dark above, 0.5 pt mid below | only with [`title_rule`](configuration.md#title-rules) |
 
 The differences are in weight and lightness, so they survive monochrome print.
 

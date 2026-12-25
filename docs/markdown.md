@@ -141,7 +141,8 @@ Figure: How a build runs {#fig:flow}
 ## Known limitations
 
 - A display equation wider than its column is set smaller, down to 70%; beyond
-  that it still runs into the margin. Break long formulas yourself.
+  that it still runs into the margin and the build warns `equation-too-wide`.
+  Break long formulas yourself, with `aligned` or `split`.
 - A table that continues onto another page repeats its header but is not marked
   "continued": the layout engine drops rows when a repeated header depends on
   the page.

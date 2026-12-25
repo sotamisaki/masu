@@ -136,6 +136,11 @@ GitHub Flavored Markdown, alerts and task lists are supported. Full reference:
 [Japanese](examples/japanese/paper.md) ·
 [specification](examples/specification/spec.md) ·
 [diagrams](examples/diagrams/diagrams.md).
+Papers of fictional research, to see the layout at length:
+[English](examples/academic/english-single/paper.md),
+[English in two columns](examples/academic/english-double/paper.md),
+[Japanese](examples/academic/japanese-single/paper.md) and
+[Japanese in two columns](examples/academic/japanese-double/paper.md).
 
 For Japanese documents, set `language: ja` to typeset with Japanese conventions
 and labels.
@@ -263,6 +268,7 @@ environments that have been compared are listed in
 | [Markdown syntax](docs/markdown.md) | [Theme development](docs/themes.md) |
 | [Architecture](docs/architecture.md) | [Security model](docs/security.md) |
 | [Release process](docs/release.md) | [Changelog](CHANGELOG.md) |
+| [Typography decisions](docs/typography.md) | [Reproducibility](docs/reproducibility.md) |
 
 ## Contributing
 

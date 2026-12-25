@@ -15,6 +15,14 @@ wrapping, notes in a table are lettered and kept under it, and equations stay
 with the text that explains them. Nothing held in one piece may run off the
 page: tall tables, listings and derivations break instead.
 
+The `academic` theme is set like a paper: wider side margins in one column,
+its own margins and 10 pt text in two, a heading hierarchy that starts at the
+highest level used, hanging numbers on wrapped headings, "References" over the
+reference list, and space around displays and lists. In every theme, table
+columns do not split short Japanese phrases where there is room, wide captioned
+diagrams span both columns, and an equation too wide to be shrunk is reported
+(`equation-too-wide`). The reasons are in [docs/typography.md](docs/typography.md).
+
 `title_rule` (`none`, `ruled`, `top`, `bottom`) sets the title between rules in
 any theme.
 
