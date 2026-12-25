@@ -15,10 +15,10 @@ hash() {
 mkdir -p "$work"
 cp -R "$examples/." "$work/src"
 cd "$work/src"
-for doc in features/paper.md japanese/paper.md specification/spec.md title-rules/ruled.md diagrams/diagrams.md; do
-    name=$(dirname "$doc")
+for doc in $(find . -name '*.md' | sed 's|^\./||' | LC_ALL=C sort); do
+    name=$(printf '%s' "${doc%.md}" | tr / -)
     theme=academic
-    [ "$name" = specification ] && theme=specification
+    case $doc in specification/*) theme=specification ;; esac
     first=
     for _ in 1 2 3; do
         "$bin" build "$doc" --theme "$theme" -o "$work/$name.pdf" >/dev/null
