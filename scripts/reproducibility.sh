@@ -6,13 +6,13 @@
 # built-in theme named on the command line. Every run works in a new directory
 # inside <work-dir>, so nothing is left over from an earlier one.
 #
+# Documents are checked side by side, each build a process of its own; set
+# MASU_JOBS to choose how many. The hashes are printed in a fixed order.
+#
 # usage: reproducibility.sh <masu> <examples-dir> <work-dir>
 set -eu
-bin=$1
-themes=$(cd "$(dirname "$0")" && pwd)/themes.tsv
-examples=$(cd "$2" && pwd)
-mkdir -p "$3"
-work=$(cd "$3" && mktemp -d "$(pwd)/run.XXXXXX")
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+themes=$(dirname "$self")/themes.tsv
 unset SOURCE_DATE_EPOCH
 
 python=
@@ -71,28 +71,83 @@ build() {
     "$bin" verify "$out" --rebuild </dev/null >/dev/null
 }
 
-cp -R "$examples/." "$work/src"
-cd "$work/src"
-# Read line by line, so that a name may hold spaces and any other character.
-find . -name '*.md' | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r doc; do
-    name=$(printf '%s' "${doc%.md}" | tr / -)
-    theme=$(declared "$doc")
-    build "$doc" "${doc%.md}.built.pdf" "$theme"
-    published=$examples/${doc%.md}.pdf
-    # Stress samples are built but not published.
-    case $doc in stress/*) published= ;; esac
-    if [ -n "$published" ] && ! cmp -s "$published" "${doc%.md}.built.pdf"; then
+# One document with one theme: what a job does. Everything it says is kept in
+# files named after its number, to be shown in order.
+# job <number> <name> <document> <output> <theme> <published or -> [option...]
+job() {
+    number=$1 name=$2 doc=$3 out=$4 theme=$5 published=$6
+    shift 6
+    build "$doc" "$out" "$theme" "$@"
+    if [ "$published" != - ] && ! cmp -s "$published" "$out"; then
         echo "STALE: $published (rebuild it with: masu build ${doc} --no-manifest)" >&2
         exit 1
     fi
-    echo "$first  $name"
-done
+    echo "$first  $name" >"$work/results/$number"
+}
+
+if [ "${1:-}" = --job ]; then
+    bin=$2 examples=$3 work=$4
+    # The rest is one line of the job list, its fields parted by tabs.
+    old_ifs=$IFS
+    IFS=$(printf '\t')
+    set -f
+    # shellcheck disable=SC2086
+    set -- $5
+    set +f
+    IFS=$old_ifs
+    cd "$work/src"
+    # Not run as a condition: the shell would then ignore `set -e` inside, and
+    # a build or a verify that failed would pass unnoticed.
+    set +e
+    (
+        set -e
+        job "$@"
+    ) 2>"$work/results/$1.log"
+    status=$?
+    [ "$status" -eq 0 ] || echo "failed: $2" >>"$work/results/$1.log"
+    exit "$status"
+fi
+
+bin=$1
+examples=$(cd "$2" && pwd)
+mkdir -p "$3"
+work=$(cd "$3" && mktemp -d "$(pwd)/run.XXXXXX")
+mkdir "$work/results"
+cp -R "$examples/." "$work/src"
+cd "$work/src"
+number=1000
+# add <name> <document> <output> <theme> <published or -> [option...]
+add() {
+    number=$((number + 1))
+    printf '%s' "$number" >>"$work/jobs"
+    printf '\t%s' "$@" >>"$work/jobs"
+    printf '\n' >>"$work/jobs"
+}
+# Read line by line, so that a name may hold spaces and any other character.
+find . -name '*.md' | sed 's|^\./||' | LC_ALL=C sort >"$work/documents"
+while IFS= read -r doc; do
+    name=$(printf '%s' "${doc%.md}" | tr / -)
+    theme=$(declared "$doc")
+    published=$examples/${doc%.md}.pdf
+    # Stress samples are built but not published.
+    case $doc in stress/*) published=- ;; esac
+    add "$name" "$doc" "${doc%.md}.built.pdf" "$theme" "$published"
+done <"$work/documents"
 for doc in features/paper.md japanese/paper.md title-rules/ruled.md; do
     for theme in academic report minimal specification; do
         name=$(printf '%s' "${doc%.md}" | tr / -)--$theme
-        build "$doc" "${doc%.md}--$theme.pdf" "$theme" --theme "$theme"
-        echo "$first  $name"
+        add "$name" "$doc" "${doc%.md}--$theme.pdf" "$theme" - --theme "$theme"
     done
 done
+status=0
+tr '\n' '\0' <"$work/jobs" |
+    xargs -0 -n 1 -P "$(sh "$(dirname "$self")/jobs.sh")" sh "$self" --job "$bin" "$examples" "$work" ||
+    status=1
+cat "$work"/results/*.log >&2 2>/dev/null || true
+if [ "$status" -ne 0 ] || [ "$(ls "$work"/results/*[0-9] | wc -l)" -ne "$(wc -l <"$work/jobs")" ]; then
+    echo "reproducibility check failed" >&2
+    exit 1
+fi
+cat "$work"/results/*[0-9]
 cd /
 rm -rf "$work"

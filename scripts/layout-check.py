@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Check typesetting rules on the finished PDF, which unit tests cannot see.
 
-usage: layout-check.py <masu executable>
+usage: layout-check.py <masu executable> [check...]
+
+The checks run side by side; set MASU_JOBS to choose how many processes. The
+report is in the same order however many there are. Name checks to run only
+those.
 
 Needs `pypdfium2`. The checks:
 - equations, figures and table notes stay with what they belong to;
@@ -23,12 +27,17 @@ Needs `pypdfium2`. The checks:
 - every example: nothing off the paper, no heading alone at the foot of a
   column, bookmarks that lead somewhere (last page fill is printed too).
 """
+import contextlib
 import ctypes
+import io
 import math
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import traceback
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -39,6 +48,13 @@ MIN_PT = 7.0 - 0.005
 NO_START = set("、。，．）」』】〕〉》！？ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー々・：；")
 NO_END = set("（「『【〔〈《")
 problems = []
+# Which share of a long loop this process takes: (number, of how many).
+share = (0, 1)
+
+
+def mine(items):
+    number, of = share
+    return list(items)[number::of]
 
 
 def build(work, markdown, *options):
@@ -55,7 +71,7 @@ def build(work, markdown, *options):
 def tables(work):
     for columns in (1, 2):
         for rows in (3, 14, 40):
-            for offset in range(20, 56):
+            for offset in mine(range(20, 56)):
                 markdown = (
                     f"---\ncolumns: {columns}\n---\n\n" + "x\\\n" * offset + "x\n\n"
                     "| No. | Item |\n|--:|:--|\n"
@@ -83,7 +99,7 @@ def keeping(work):
     (work / "f.svg").write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120"><rect width="300" height="120" fill="none" stroke="#888"/></svg>'
     )
-    for offset in range(20, 56):
+    for offset in mine(range(20, 56)):
         filler = "x\\\n" * offset + "x\n\n"
         pages = pages_of(build(work, filler + "$$ a = b $$\n\nwhere zqxafter is the value.\n"))
         if not any("zqxafter" in p and "=" in p for p in pages):
@@ -118,12 +134,15 @@ def pages_of_marks(document):
 def pagination(work):
     """Endings, long explanations and reference lists break where they read well."""
     long = "where zqxexplain is the value, " + "and the account of it goes on at length " * 6 + "to the end."
-    for offset in range(20, 56):
+    for offset in mine(range(20, 56)):
         # The filler ends in its own paragraph: one that runs into an equation
         # is held to it, and a page of it cannot move.
         pages = pages_of(build(work, "x\\\n" * offset + f"x\n\nLead.\n\n$$ a = b $$\n\n{long}\n"))
         if not any("zqxexplain" in p and "=" in p for p in pages):
             problems.append(f"equation parted from the start of a long explanation at offset {offset}")
+
+    if share[0]:
+        return
 
     # A derivation taller than a page goes on over the next, every line of it.
     rows = " \\\\\n".join(f"a &= {n}" for n in range(1000, 1090))
@@ -357,7 +376,7 @@ def headers(work):
 
 def balance(work):
     sentence = "Reproducible typesetting depends on every input being named and local. "
-    for sections in range(1, 22):
+    for sections in mine(range(1, 22)):
         markdown = "---\ncolumns: 2\ntitle: T\n---\n\n" + "".join(
             f"## Section {i}\n\n{sentence * (2 + i % 3)}\n\n" for i in range(sections)
         )
@@ -644,8 +663,59 @@ def widths(work):
         problems.append(f"a given width is not kept: labels of {sizes}")
 
 
-with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, explanations, samples):
-        check(Path(directory))
-print("\n".join(problems) or "layout checks passed")
-sys.exit(bool(problems))
+CHECKS = (
+    tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning,
+    inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, explanations, samples,
+)
+# The checks long enough to be worth dividing: their cases do not depend on one another.
+DIVIDED = {"tables": 8, "keeping": 4, "pagination": 6, "balance": 3}
+
+
+def jobs():
+    if os.environ.get("MASU_JOBS"):
+        return max(1, int(os.environ["MASU_JOBS"]))
+    try:
+        gib = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**30
+    except (AttributeError, ValueError, OSError):
+        gib = 8
+    return max(1, min(os.cpu_count() or 2, gib, 8))
+
+
+def run(task):
+    """One check, or one share of it, in a directory of its own."""
+    global share
+    name, share = task
+    problems.clear()
+    printed = io.StringIO()
+    with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(printed):
+        try:
+            globals()[name](Path(directory))
+        except SystemExit as error:
+            problems.append(f"{name} stopped: {error.code}")
+        except Exception:
+            problems.append(f"{name} failed: {traceback.format_exc()}")
+    return list(problems), printed.getvalue()
+
+
+def main():
+    wanted = sys.argv[2:]
+    unknown = set(wanted) - {check.__name__ for check in CHECKS}
+    if unknown:
+        sys.exit(f"no such check: {', '.join(sorted(unknown))}")
+    tasks = [
+        (check.__name__, (number, DIVIDED.get(check.__name__, 1)))
+        for check in CHECKS
+        if not wanted or check.__name__ in wanted
+        for number in range(DIVIDED.get(check.__name__, 1))
+    ]
+    with ProcessPoolExecutor(max_workers=jobs()) as pool:
+        results = list(pool.map(run, tasks))
+    for _, printed in results:
+        print(printed, end="")
+    found = [problem for part, _ in results for problem in part]
+    print("\n".join(found) or "layout checks passed")
+    sys.exit(bool(found))
+
+
+if __name__ == "__main__":
+    main()
