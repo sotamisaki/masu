@@ -28,3 +28,15 @@ GiB of memory).
   little.
 - Never make unsupported input disappear silently; report it.
 - Keep dependencies few, and run `scripts/licenses.py` after changing them.
+
+## What CI runs
+
+| Run | Tests and reproducibility on six targets | Release builds and packages | Cache |
+|---|---|---|---|
+| pull request | yes | only if it touches dependencies, packaging or workflows | read |
+| push to `main` | yes | yes | read and written |
+| `v*` tag or manual run | yes | yes | none |
+
+Newer pushes to a pull request cancel the older run; runs of `main` and tags are
+never cancelled. Caches hold crates, built dependencies and fonts, never Masu's
+own build output or a PDF.

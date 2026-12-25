@@ -1,18 +1,64 @@
 name: CI
 
+# What runs when:
+#   pull request  format, lint, types, licences; all tests on the six targets;
+#                 every example built repeatedly and compared across targets;
+#                 layout rules. Release builds and packaging only when the
+#                 change touches what goes into them (see the plan job).
+#   main          the same, with release builds and packages.
+#   v* tag, or    a formal build: the same as main, from nothing, without any
+#   manual run    cache.
+
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A newer push to a pull request replaces the run of the older one. Runs of
+# main, tags and manual runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
+  # Incremental files only help a second build of the same tree.
+  CARGO_INCREMENTAL: "0"
+  # A formal build takes nothing from an earlier run.
+  CLEAN: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
+
+# Caches hold the downloaded crates, the built dependencies and the fonts. Only
+# pushes to main write them, so a pull request cannot put anything into what
+# other runs read. The fonts are checked against assets/fonts.sha256 whether
+# they came from the cache or the network, and cargo checks every crate against
+# Cargo.lock.
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.scope.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - id: scope
+        run: |
+          release=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # HEAD is the merge commit; its first parent is the base.
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            grep -qE '^(\.github/|packages/|bundle/|Cargo\.(toml|lock)$|crates/[^/]+/Cargo\.toml$|rust-toolchain|scripts/(package|bundle|licenses)\.py$|scripts/verify-packages\.sh$)' <<<"$changed" || release=false
+          fi
+          echo "release=$release" >>"$GITHUB_OUTPUT"
+          echo "Release builds and packaging: $release" >>"$GITHUB_STEP_SUMMARY"
+        shell: bash
+
   lint:
     runs-on: ubuntu-24.04
     steps:
@@ -20,14 +66,40 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
+      - id: cache
+        if: env.CLEAN != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            assets/fonts
+            target
+          key: cargo-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/*/Cargo.toml', 'assets/fonts.sha256') }}
+          restore-keys: cargo-lint-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
       - run: sh scripts/fetch-fonts.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: npx --yes --package typescript@5.9.3 tsc --noEmit --strict --module nodenext packages/javascript/index.d.ts
       - run: mkdir -p dist && python3 scripts/licenses.py dist/THIRD_PARTY_LICENSES
+      - name: Drop Masu's own build output before caching
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        run: cargo clean --locked -p masu -p masu-cli
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            assets/fonts
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   test:
     name: test (${{ matrix.target }})
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
@@ -42,30 +114,74 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      PROFILE: ${{ needs.plan.outputs.release == 'true' && 'release' || 'debug' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - id: cache
+        if: env.CLEAN != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            assets/fonts
+            target
+          key: cargo-test-${{ matrix.os }}-${{ matrix.target }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/*/Cargo.toml', 'assets/fonts.sha256') }}
+          restore-keys: cargo-test-${{ matrix.os }}-${{ matrix.target }}-${{ hashFiles('rust-toolchain.toml') }}-
       - run: sh scripts/fetch-fonts.sh
-      - run: rustup target add ${{ matrix.target }}
-      - run: cargo test --workspace --locked --no-fail-fast --target ${{ matrix.target }}
-      - run: cargo build --release --locked -p masu-cli --target ${{ matrix.target }}
+      - run: rustup target add "$TARGET"
+      - name: Build tests
+        run: cargo test --workspace --locked --no-run --target "$TARGET"
+      - name: Run tests
+        run: cargo test --workspace --locked --no-fail-fast --target "$TARGET"
+      - name: Release build
+        if: env.PROFILE == 'release'
+        run: cargo build --release --locked -p masu-cli --target "$TARGET"
       - name: Reproducibility
+        # Without a release build, the executable the tests used is checked. It
+        # draws the same bytes; the comparison below covers all targets alike.
         run: |
           exe=masu; [ "$RUNNER_OS" = Windows ] && exe=masu.exe
-          mkdir -p out
-          cp "target/${{ matrix.target }}/release/$exe" "out/masu-${{ matrix.target }}${exe#masu}"
-          sh scripts/reproducibility.sh "$PWD/target/${{ matrix.target }}/release/$exe" "$PWD/examples" "$PWD/target/repro" | tee out/hashes-${{ matrix.target }}.txt
+          built="$PWD/target/$TARGET/$PROFILE/$exe"
+          mkdir -p out hashes
+          if [ "$PROFILE" = release ]; then cp "$built" "out/masu-$TARGET${exe#masu}"; fi
+          sh scripts/reproducibility.sh "$built" "$PWD/examples" "$PWD/target/repro" | tee "hashes/hashes-$TARGET.txt"
       - name: Layout rules
         if: matrix.target == 'x86_64-unknown-linux-musl'
         run: |
           python3 -m venv target/layout
           target/layout/bin/pip install --quiet pypdfium2==5.16.0
-          target/layout/bin/python scripts/layout-check.py "target/${{ matrix.target }}/release/masu"
+          target/layout/bin/python scripts/layout-check.py "target/$TARGET/$PROFILE/masu"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hashes-${{ matrix.target }}
+          path: hashes/
+      - if: env.PROFILE == 'release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.target }}
           path: out/
+      - name: Drop Masu's own build output before caching
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cargo clean --locked -p masu -p masu-cli --target "$TARGET"
+          cargo clean --locked -p masu -p masu-cli --target "$TARGET" --release
+          rm -rf target/repro target/layout
+      - if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            assets/fonts
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   compare:
     name: cross-platform bytes
@@ -74,17 +190,18 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: native-*
+          pattern: hashes-*
           merge-multiple: true
-          path: out
+          path: hashes
       - name: All platforms must produce identical PDFs
         run: |
-          test "$(ls out/hashes-*.txt | wc -l)" -eq 6
-          for f in out/hashes-*.txt; do echo "== $f"; cat "$f"; done
-          for f in out/hashes-*.txt; do diff <(tr -d '\r' < out/hashes-x86_64-unknown-linux-musl.txt) <(tr -d '\r' < "$f"); done
+          test "$(ls hashes/hashes-*.txt | wc -l)" -eq 6
+          for f in hashes/hashes-*.txt; do echo "== $f"; cat "$f"; done
+          for f in hashes/hashes-*.txt; do diff <(tr -d '\r' < hashes/hashes-x86_64-unknown-linux-musl.txt) <(tr -d '\r' < "$f"); done
 
   package:
-    needs: test
+    needs: [plan, test]
+    if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,13 +216,14 @@ jobs:
           pattern: native-*
           merge-multiple: true
           path: dist/bin
-      - run: rm dist/bin/hashes-*.txt
       - run: python3 scripts/licenses.py dist/THIRD_PARTY_LICENSES
       - run: python3 scripts/package.py && python3 scripts/bundle.py
       - run: sh scripts/verify-packages.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distributions
+          # Everything here is compressed already.
+          compression-level: 0
           path: |
             dist/release
             dist/python
