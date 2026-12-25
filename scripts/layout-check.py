@@ -15,6 +15,7 @@ Needs `pypdfium2`. The checks:
 - two columns: a wide diagram spans both;
 - tables of long names: nothing leaves the text block and no text is lost;
 - titles: broken between phrases, and taken only from a heading that opens;
+- author lines: an affiliation mark never leaves its name;
 - code in notes and tables: never under 7pt.
 """
 import re
@@ -264,6 +265,16 @@ def titles(work):
         problems.append(f"skipped levels are numbered {numbers}")
 
 
+def author_lines(work):
+    """However the names wrap, a mark stays with its name."""
+    for count in range(3, 14):
+        authors = "".join(f"  - {{name: Person Number{i}, affiliation: Place {i % 3}}}\n" for i in range(count))
+        lines = lines_of(build(work, f"---\ntitle: T\nauthors:\n{authors}---\n\nx\n")[0])
+        bad = [l for l in lines if re.match(r"[\d,、]+[,、]? *Person|[,、]", l)]
+        if bad:
+            problems.append(f"{count} authors: a line starts with {bad[0][:20]!r}")
+
+
 def small_type(work):
     """Code in notes and tables stays legible, and notes stay on their page."""
     markdown = (
@@ -283,7 +294,7 @@ def small_type(work):
 
 
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, small_type):
+    for check in (tables, keeping, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

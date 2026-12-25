@@ -690,10 +690,11 @@
 
   // Who and when, as one quiet group under the title.
   if meta.authors.len() > 0 {
-    let people = meta.authors.map(a => {
-      box(a.name)
+    // A name and its marks are one piece: a line never starts with a mark.
+    let people = meta.authors.map(a => box({
+      a.name
       if a.marks.len() > 0 and meta.affiliations.len() > 1 { super(a.marks.map(str).join(",")) }
-    })
+    }))
     block(above: size * 1.3, below: size * 0.7, text(size: t.author-size * 1em, balanced(people.join(labels.sep))))
   }
   {

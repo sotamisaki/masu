@@ -55,7 +55,7 @@ and a published PDF must equal the fresh one byte for byte.
 | `stress-bibliography-bibliography` | `3c7ebf56244c80ba52af6d269161bf3869b983d546e523be8e8172447e84111f` |
 | `stress-equations-equations` | `486f7fae6576a549c494f374419b090d146445e90b303e2cd6a0689481cec42d` |
 | `stress-long-table-long-table` | `470b8e33e178dbfe2f68bc742cf9924554eca554d4b9b219a2df9c536dbffa98` |
-| `stress-long-title-long-title` | `573e448ec7ee2e7bfb4669450f30acde1e8373224734c9d3299d37beafb2c14a` |
+| `stress-long-title-long-title` | `37debaaf4d965cb6f39bb6cc00cc47e337ce6e6cff9d4149d3b5a3ab464a95c4` |
 | `stress-page-breaks-page-breaks` | `bb5da25b7ac294a057d39c5ca423ef6b26fe830cd64eca54702bfffd157d2632` |
 | `title-rules-bottom` | `11ec463f12dd4c5145b046998fbda60642656c0ea45781dcf5b5fb7c85701a80` |
 | `title-rules-japanese` | `fe70df676c10b66a3688604c10b79397f3bcd4a00a3604abde39c35555de3ba6` |
