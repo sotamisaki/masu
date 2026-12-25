@@ -103,11 +103,16 @@
 
 // A drawn diagram: labels print at their intended size, and the whole is
 // scaled down only as far as the column or the page requires. Where that would
-// bring the labels under 8pt, the narrower drawing is used if it helps; under
-// 7pt the build says so. A width the author gave is left alone.
-#let diagram-image(path, alt: none, natural: 0pt, ratio: 1, label: 9pt, key: 0, narrow: none, width: auto) = {
-  if width != auto { return image(path, alt: alt, width: width) }
-  layout(size => {
+// bring the labels under 8pt, the narrower drawing is used if it helps. A width
+// the author gave is kept as it is. Under 7pt the build says so, either way.
+#let diagram-image(path, alt: none, natural: 0pt, ratio: 1, label: 9pt, key: 0, narrow: none, width: auto) = layout(size => {
+  // The diagram and the size in hundredths of a point, in one number.
+  let report(printed) = if printed < cfg.min-label [#metadata(key * 10000 + int(calc.round(printed.pt() * 100))) <masu-small-diagram>]
+  if width != auto {
+    let drawn = measure(image(path, width: width), width: size.width).width
+    report(label * (drawn / natural))
+    image(path, alt: alt, width: width)
+  } else {
     // The height is that of the page, not of what is left of it: balancing the
     // last page takes room away, and the drawing must not shrink to nothing.
     let room = page.height - cfg.margin.top - cfg.margin.bottom
@@ -120,11 +125,10 @@
       let other = fitted(narrow)
       if other.label > chosen.label * 1.05 { chosen = other }
     }
-    // The diagram and the size in hundredths of a point, in one number.
-    if chosen.label < 6.95pt [#metadata(key * 10000 + int(calc.round(chosen.label.pt() * 100))) <masu-small-diagram>]
+    report(chosen.label)
     image(chosen.path, alt: alt, width: chosen.width)
-  })
-}
+  }
+})
 
 #let thematic-break() = block(
   width: 100%, above: 1.8em, below: 1.8em,
@@ -289,6 +293,22 @@
 #let keep-together(body, sticky: false, share: 0.4) = layout(area => {
   if measure(block(width: area.width, body)).height > area.height * share { body } else {
     block(width: 100%, breakable: false, sticky: sticky, body)
+  }
+})
+
+// Equations and the paragraph that explains them. A short explanation is held
+// with them in one piece. A longer one would leave a hole before the group when
+// it moves on, so the equations only hold on to its first lines. How long it is
+// depends on the column, the type and what it holds, so it is set and counted.
+#let explained(onward: false, equations, explanation) = layout(area => {
+  let height(body) = measure(block(width: area.width, body)).height
+  let one = height(par[x])
+  let pitch = height(par[x #linebreak() x]) - one
+  if height(explanation) > one + 2.5 * pitch {
+    block(width: 100%, sticky: true, breakable: false, equations)
+    if onward { block(width: 100%, sticky: true, explanation) } else { explanation }
+  } else {
+    keep-together(sticky: onward, { equations; explanation })
   }
 })
 

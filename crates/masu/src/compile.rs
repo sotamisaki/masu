@@ -217,6 +217,13 @@ fn bib_keys(path: &Path, data: &[u8]) -> Result<BTreeSet<String>> {
 /// Characters no loaded font can draw would silently vanish; refuse instead.
 type Typeset = typst::diag::Warned<typst::diag::SourceResult<typst_layout::PagedDocument>>;
 
+/// The smallest size, in points, a diagram label may print at.
+const MIN_LABEL_PT: f64 = 7.0;
+/// How far under it a size may come out and still count as 7pt: sizes are
+/// reckoned from widths written to hundredths of a point, and reported to the
+/// same, so anything that would be shown as under 7.00pt is under it.
+const LABEL_TOLERANCE_PT: f64 = 0.005;
+
 /// Compile, then balance the columns of the last page: a full-width spacer at
 /// its foot is made as tall as it can be without adding a page. The search
 /// works in whole points, so it is as deterministic as typesetting itself.
@@ -236,28 +243,28 @@ fn typeset(
     };
     let mut best = run(0, tail);
     let Ok(document) = &best.output else { return best };
-    let pages = document.pages().len();
+    let original = Quality::of(document);
     // A few lines alone on the last page: once more, with their section moved
-    // there whole. Kept only if that costs no page.
+    // there whole.
     if let Some(Some(heading)) = marked(document, "masu-short-tail").first() {
         let attempt = run(0, *heading);
-        if attempt.output.as_ref().is_ok_and(|d| d.pages().len() == pages) {
+        if attempt.output.as_ref().is_ok_and(|d| Quality::of(d).no_worse_than(&original)) {
             (tail, best) = (*heading, attempt);
         }
     }
     let Ok(document) = &best.output else { return best };
     let Some(last) = document.pages().last() else { return best };
-    if !balance || pages > MAX_PAGES {
+    if !balance || original.pages > MAX_PAGES {
         return best;
     }
     // Balancing takes room away, and an image given less room than it needs is
-    // made smaller, down to nothing. No image may change size.
-    let images = image_sizes(document);
+    // made smaller, down to nothing.
+    let unbalanced = Quality::of(document);
     let (mut low, mut high) = (0_u32, last.frame.height().to_pt() as u32);
     while low + 1 < high {
         let middle = u32::midpoint(low, high);
         let attempt = run(middle, tail);
-        if attempt.output.as_ref().is_ok_and(|d| d.pages().len() == pages && image_sizes(d) == images) {
+        if attempt.output.as_ref().is_ok_and(|d| Quality::of(d).no_worse_than(&unbalanced)) {
             (low, best) = (middle, attempt);
         } else {
             high = middle;
@@ -266,26 +273,45 @@ fn typeset(
     best
 }
 
-/// The size of every image on every page, in no particular order.
-fn image_sizes(document: &typst_layout::PagedDocument) -> Vec<(i64, i64)> {
-    fn walk(frame: &Frame, sizes: &mut Vec<(i64, i64)>) {
-        for (_, item) in frame.items() {
-            match item {
-                FrameItem::Group(group) => walk(&group.frame, sizes),
-                // In thousandths of a point, so that rounding is no change.
-                FrameItem::Image(_, size, _) => {
-                    sizes.push(((size.x.to_pt() * 1000.0) as i64, (size.y.to_pt() * 1000.0) as i64));
+/// What laying a document out again must not make worse.
+struct Quality {
+    pages: usize,
+    /// The size of every image, in no particular order: the same sizes mean the
+    /// same proportions and the same size of the letters inside a diagram.
+    images: Vec<(i64, i64)>,
+    /// How many equations and tables did not fit.
+    misfits: [usize; 3],
+}
+
+impl Quality {
+    fn of(document: &typst_layout::PagedDocument) -> Self {
+        fn walk(frame: &Frame, sizes: &mut Vec<(i64, i64)>) {
+            for (_, item) in frame.items() {
+                match item {
+                    FrameItem::Group(group) => walk(&group.frame, sizes),
+                    // In thousandths of a point, so that rounding is no change.
+                    FrameItem::Image(_, size, _) => {
+                        sizes.push(((size.x.to_pt() * 1000.0) as i64, (size.y.to_pt() * 1000.0) as i64));
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
+        let mut images = Vec::new();
+        for page in document.pages() {
+            walk(&page.frame, &mut images);
+        }
+        images.sort_unstable();
+        let misfits = ["masu-wide-equation", "masu-table-split", "masu-table-wide"]
+            .map(|label| marked(document, label).len());
+        Self { pages: document.pages().len(), images, misfits }
     }
-    let mut sizes = Vec::new();
-    for page in document.pages() {
-        walk(&page.frame, &mut sizes);
+
+    fn no_worse_than(&self, before: &Self) -> bool {
+        self.pages == before.pages
+            && self.images == before.images
+            && self.misfits.iter().zip(before.misfits).all(|(after, before)| *after <= before)
     }
-    sizes.sort_unstable();
-    sizes
 }
 
 /// How many level-1 headings there are, wherever they stand.
@@ -592,6 +618,7 @@ fn compile_inner(request: &Request) -> Result<Output> {
         ("accent", color(s.accent_color.as_deref().unwrap_or("#1a3f6f"), "accent_color")?),
         ("text-color", color(s.text_color.as_deref().unwrap_or("#111111"), "text_color")?),
         ("lang", string(&lang)),
+        ("min-label", format!("{}pt", MIN_LABEL_PT - LABEL_TOLERANCE_PT)),
     ];
 
     let mut affiliations: Vec<String> = Vec::new();
@@ -793,13 +820,13 @@ fn compile_inner(request: &Request) -> Result<Output> {
                 Diagnostic::warning(
                     "diagram-text-too-small",
                     format!(
-                        "labels of diagram {} print at {:.1}pt, under 7pt",
+                        "labels of diagram {} print at {:.2}pt, under {MIN_LABEL_PT}pt",
                         index + 1,
                         hundredths as f64 / 100.0
                     ),
                 )
                 .at(&file_name, source.line)
-                .hint("split the diagram, shorten its labels, draw it top-down, or give it a caption so it can span the columns"),
+                .hint("split the diagram, shorten its labels, draw it top-down, widen the `width` given to it, or give it a caption so it can span the columns"),
             );
         }
         let split = count("masu-table-split");
@@ -929,4 +956,62 @@ fn compile_inner(request: &Request) -> Result<Output> {
         configured_manifest: project.manifest,
         source: source_path,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SQUARE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>"#;
+
+    /// A second layout of a document whose image comes out smaller, and one
+    /// that costs a page, are both turned down.
+    #[test]
+    fn a_second_layout_that_is_worse_is_not_taken() {
+        for worse in [
+            "#image(\"i.svg\", width: if tail-break > 0 { 10pt } else { 20pt })",
+            "#image(\"i.svg\", width: 20pt)#if tail-break > 0 { pagebreak() }",
+        ] {
+            let main =
+                format!("#import \"/config.typ\": tail-break\n#metadata(1) <masu-short-tail>\n{worse}");
+            let files = BTreeMap::from([
+                ("/main.typ".to_string(), Bytes::from_string(main)),
+                ("/i.svg".to_string(), Bytes::from_string(SQUARE.to_string())),
+            ]);
+            let kept = typeset(files.clone(), Vec::new(), None, "", false).output.expect("typesets");
+            let quality = Quality::of(&kept);
+            assert_eq!(quality.pages, 1);
+            assert_eq!(quality.images, [(20_000, 20_000)]);
+        }
+    }
+
+    /// Labels at exact sizes around the least one, through the whole build.
+    #[test]
+    fn a_label_under_seven_points_is_reported_and_seven_is_not() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let chart = "flowchart TD\n  A[first] --> B[second]";
+        let fonts = fonts::load(root, &[]).expect("bundled fonts");
+        let style = diagram::Style {
+            families: ["Libertinus Serif", "Noto Serif JP"],
+            body_pt: 10.5,
+            text_color: "#111111",
+        };
+        let drawn = diagram::render(chart, 0, &style, &fonts).expect("draws");
+        for (size, warned) in
+            [(6.90, true), (6.95, true), (6.99, true), (7.00, false), (7.01, false), (7.10, false)]
+        {
+            let width = drawn.drawing.width_pt * size / drawn.label_pt;
+            let request = Request {
+                markdown: Some(format!("```mermaid {{width={width:.4}pt}}\n{chart}\n```\n")),
+                root: Some(root.to_path_buf()),
+                ..Request::default()
+            };
+            let warnings = compile(&request).expect("builds").warnings;
+            let small: Vec<_> = warnings.iter().filter(|w| w.code == "diagram-text-too-small").collect();
+            assert_eq!(!small.is_empty(), warned, "{size}pt: {warnings:?}");
+            if warned {
+                assert!(small[0].message.contains(&format!("{size:.2}pt")), "{}", small[0].message);
+            }
+        }
+    }
 }

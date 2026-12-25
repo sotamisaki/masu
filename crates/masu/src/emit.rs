@@ -91,15 +91,6 @@ fn explains(block: Option<&Block>) -> bool {
         || ["\u{3053}\u{3053}\u{3067}", "\u{305f}\u{3060}\u{3057}"].iter().any(|w| text.starts_with(w))
 }
 
-/// Whether a paragraph runs over more than a few lines of a column. Characters
-/// written without spaces are twice as wide as the others.
-fn long(block: &Block) -> bool {
-    let Block::Paragraph(i) = block else { return false };
-    let mut text = String::new();
-    plain(i, &mut text);
-    text.chars().map(|c| if is_cjk(c) { 2 } else { 1 }).sum::<usize>() > 220
-}
-
 /// Whether an equation has so many lines that it may not fit on a page. Such a
 /// derivation is broken between lines instead of being kept whole.
 fn derivation(block: &Block) -> bool {
@@ -350,6 +341,10 @@ impl Emitter<'_> {
         // The index of the paragraph that closes a group of equations.
         let mut closing = None;
         for (n, block) in blocks.iter().enumerate() {
+            // The explanation is the second argument, after the equations.
+            if closing == Some(n) {
+                out.push_str("][\n");
+            }
             match block {
                 Block::Paragraph(i) if closing != Some(n) && leads_in(i, blocks.get(n + 1)) => {
                     // Keeps the indent and the space above that it would have had.
@@ -362,25 +357,16 @@ impl Emitter<'_> {
                 }
                 Block::Equation { .. } if closing.is_none() && explained(&blocks[n..]).is_some() => {
                     // A sticky block does not hold on to an equation here, so
-                    // they go into one block, closed after the paragraph.
+                    // the theme takes the equations and their explanation
+                    // together and decides how they may part.
                     let end = n + explained(&blocks[n..]).unwrap_or_default();
-                    // Held whole, a long explanation leaves a hole before it
-                    // when the group moves on. The equations then only hold on
-                    // to its first lines.
-                    if long(&blocks[end]) {
-                        out.push_str("#block(width: 100%, sticky: true, breakable: false)[\n");
-                        self.block(block, out);
-                        closing = Some(end - 1);
-                    } else {
-                        let onward = match &blocks[end] {
-                            Block::Paragraph(i) => leads_in(i, blocks.get(end + 1)),
-                            _ => false,
-                        };
-                        let sticky = if onward { "(sticky: true)" } else { "" };
-                        let _ = writeln!(out, "#keep-together{sticky}[");
-                        self.block(block, out);
-                        closing = Some(end);
-                    }
+                    let onward = match &blocks[end] {
+                        Block::Paragraph(i) => leads_in(i, blocks.get(end + 1)),
+                        _ => false,
+                    };
+                    let _ = writeln!(out, "#explained(onward: {onward})[");
+                    self.block(block, out);
+                    closing = Some(end);
                 }
                 Block::Table { caption: None, label: None, .. }
                     if matches!(n.checked_sub(1).and_then(|p| blocks.get(p)), Some(Block::Table { .. })) =>
@@ -775,10 +761,10 @@ mod tests {
             ])
         };
         for t in ["where a is the value.", "ここで a は値である。", "ただし a > 0 とする。"] {
-            assert!(after(t).starts_with("#keep-together["), "{t}");
+            assert!(after(t).starts_with("#explained(onward: false)["), "{t}");
         }
         for t in ["Whereas this is new.", "Without it, nothing holds.", "Next we turn to speed."] {
-            assert!(!after(t).contains("keep-together"), "{t}");
+            assert!(!after(t).contains("#explained"), "{t}");
         }
     }
 
@@ -794,8 +780,8 @@ mod tests {
             render(&[equation(), Block::Paragraph(p)])
         };
         let symbol = Inline::Math { typst: "n".into(), display: false };
-        assert!(after(vec![symbol]).starts_with("#keep-together["));
-        assert!(!after(vec![Inline::Text("we turn to speed.".into())]).contains("keep-together"));
+        assert!(after(vec![symbol]).starts_with("#explained(onward: false)["));
+        assert!(!after(vec![Inline::Text("we turn to speed.".into())]).contains("#explained"));
     }
 
     #[test]
@@ -806,18 +792,14 @@ mod tests {
             blocks.push(why("where a is the value."));
             render(&blocks)
         };
-        assert!(run(3).starts_with("#keep-together["));
-        assert_eq!(run(3).matches("keep-together").count(), 1);
+        assert!(run(3).starts_with("#explained(onward: false)["));
+        assert_eq!(run(3).matches("#explained").count(), 1);
         // Of a long derivation only the last four are held.
         let long = run(6);
-        assert_eq!(
-            long.split("#keep-together").next().unwrap().matches("#math.equation").count(),
-            2,
-            "{long}"
-        );
+        assert_eq!(long.split("#explained").next().unwrap().matches("#math.equation").count(), 2, "{long}");
         // An explanation that leads on keeps the group with what follows.
         let onward = render(&[equation(), why("where a is the value, so that:"), equation()]);
-        assert!(onward.starts_with("#keep-together(sticky: true)["), "{onward}");
+        assert!(onward.starts_with("#explained(onward: true)["), "{onward}");
     }
 
     #[test]

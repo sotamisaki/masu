@@ -34,6 +34,8 @@ from pathlib import Path
 import pypdfium2 as pdfium
 
 MASU = str(Path(sys.argv[1]).resolve())
+# The least size of a label, and how far under it still counts: as in compile.rs.
+MIN_PT = 7.0 - 0.005
 NO_START = set("、。，．）」』】〕〉》！？ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー々・：；")
 NO_END = set("（「『【〔〈《")
 problems = []
@@ -180,29 +182,96 @@ def diagrams(work):
             page = next(p for p in build(work, markdown) if "時刻" in p.get_textpage().get_text_range())
             text = page.get_textpage()
             size = printed_size(text, text.get_text_range().find("時刻"))
-            if size < 6.99:
+            if size < MIN_PT:
                 problems.append(f"diagram labels print at {size:.1f}pt, {direction}, {columns} columns")
-            # Just above and below the words, where a line through the label
-            # would show, the ground is white.
-            bitmap = page.render(scale=8, grayscale=True)
-            found = text.search("いいえ").get_next()
-            if found is None:
-                problems.append(f"a label is missing, {direction}, {columns} columns: {text.get_text_range()!r}")
-                continue
-            boxes = [text.get_charbox(found[0] + i) for i in range(found[1])]
-            left, right = min(b[0] for b in boxes), max(b[2] for b in boxes)
-            bottom, top = min(b[1] for b in boxes), max(b[3] for b in boxes)
-            height = page.get_height()
-            middle = int((height - (bottom + top) / 2) * 8)
-            for x in (int(left * 8) - 4, int(right * 8) + 4):
-                if min(bitmap.buffer[y * bitmap.stride + x] for y in range(middle - 8, middle + 9)) < 200:
-                    problems.append(f"a line runs into a label, {direction}, {columns} columns")
-                    break
     chain = " --> ".join(f"N{i}[A rather long step number {i}]" for i in range(14))
     (work / "a.md").write_text(f"```mermaid\nflowchart LR\n  {chain}\n```\n")
     run = subprocess.run([MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True, text=True)
     if "diagram-text-too-small" not in run.stderr or "a.md:1" not in run.stderr:
         problems.append(f"an unreadable diagram is not reported: {run.stderr[:200]}")
+
+
+def rendered(document, keep):
+    """The first page drawn with only its text, or only its shapes."""
+    page = document[0]
+    for item in list(page.get_objects(max_depth=1)):
+        if item.type != keep:
+            page.remove_obj(item)
+    page.gen_content()
+    return page.render(scale=6, grayscale=True)
+
+
+def darkest(bitmap, height, box):
+    """The darkest pixel of a box, given in points from the foot of the page."""
+    left, bottom, right, top = box
+    return min(
+        bitmap.buffer[y * bitmap.stride + x]
+        for y in range(int((height - top) * 6), int((height - bottom) * 6) + 1)
+        for x in range(int(left * 6), int(right * 6) + 1)
+    )
+
+
+def collisions(work):
+    """No line, arrowhead or frame through any letter of a diagram, no letter
+    over another, none hidden, and no two shapes over one another.
+    """
+    branches = (
+        "flowchart {d}\n  A{{出力は同じか}} -- はい --> B[完了 done]\n  A -- いいえ --> C{{Same fonts?}}\n"
+        "  C -- Yes --> D[PDF を出力]\n  C -- No --> E{{2回目も v1.5?}}\n  E -- True --> B\n"
+        "  E -- False --> A\n  E -. はい .-> E\n"
+        "  D -->|\"とても長いラベル a rather long label 100% (x+y)\"| B\n  C -->|二行の<br/>ラベル| F[End]\n  A -- No --> F\n"
+    )
+    charts = {
+        "LR": branches.format(d="LR"),
+        "TD": branches.format(d="TD"),
+        "sequence": "sequenceDiagram\n  A->>B: はい\n  B->>B: 自分で確認 check 1\n  B-->>A: いいえ No\n  A->>C: Yes, a message long enough to cross a line\n",
+        "state": "stateDiagram-v2\n  [*] --> 下書き\n  下書き --> 下書き : 保存\n  下書き --> レビュー : Yes\n  レビュー --> 下書き : No\n  レビュー --> [*]\n",
+    }
+    for name, chart in charts.items():
+        for columns in (1, 2):
+            markdown = f"---\ncolumns: {columns}\nlanguage: ja\npage_numbers: false\n---\n\n```mermaid\n{chart}```\n\nFigure: f {{#fig:a}}\n"
+            (work / "a.md").write_text(markdown, encoding="utf-8")
+            run = subprocess.run([MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True, text=True)
+            case = f"{name}, {columns} columns"
+            if run.returncode:
+                problems.append(f"diagram does not build, {case}: {run.stderr[:200]}")
+                continue
+            data = (work / "a.pdf").read_bytes()
+            page = pdfium.PdfDocument(data)[0]
+            height = page.get_height()
+            text = page.get_textpage()
+            letters = [
+                (text.get_text_range(i, 1), text.get_charbox(i))
+                for i in range(text.count_chars())
+                if text.get_text_range(i, 1).strip()
+            ]
+            shapes = rendered(pdfium.PdfDocument(data), pdfium.raw.FPDF_PAGEOBJ_PATH)
+            words = rendered(pdfium.PdfDocument(data), pdfium.raw.FPDF_PAGEOBJ_TEXT)
+            both = page.render(scale=6, grayscale=True)
+            for letter, box in letters:
+                around = (box[0] - 0.4, box[1] - 0.4, box[2] + 0.4, box[3] + 0.4)
+                if darkest(shapes, height, around) < 200:
+                    problems.append(f"a line or frame meets {letter!r}, {case}")
+                elif darkest(words, height, box) < 120 and darkest(both, height, box) > 180:
+                    problems.append(f"{letter!r} is hidden, {case}")
+            for n, (first, a) in enumerate(letters):
+                for second, b in letters[n + 1:]:
+                    across = min(a[2], b[2]) - max(a[0], b[0])
+                    down = min(a[3], b[3]) - max(a[1], b[1])
+                    smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+                    if across > 0 and down > 0 and across * down > 0.25 * smaller:
+                        problems.append(f"{first!r} and {second!r} are set over one another, {case}")
+            # Shapes are the pale filled paths.
+            frames = []
+            for item in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_PATH], max_depth=1):
+                rgba = [ctypes.c_uint() for _ in range(4)]
+                pdfium.raw.FPDFPageObj_GetFillColor(item.raw, *rgba)
+                if [c.value for c in rgba[:3]] == [0xF4] * 3:
+                    frames.append(item.get_bounds())
+            for n, a in enumerate(frames):
+                for b in frames[n + 1:]:
+                    if min(a[2], b[2]) - max(a[0], b[0]) > 1 and min(a[3], b[3]) - max(a[1], b[1]) > 1:
+                        problems.append(f"two shapes overlap, {case}")
 
 
 def fits(work):
@@ -405,7 +474,7 @@ def small_type(work):
         at = content.find(word)
         if at < 0:
             problems.append(f"{word} is not on the first page")
-        elif printed_size(text, at + 1) < 6.99:
+        elif printed_size(text, at + 1) < MIN_PT:
             problems.append(f"{word} is set under 7pt")
 
 
@@ -513,8 +582,36 @@ def typefaces(work):
         problems.append(f"report lost its sans Japanese headings: {sorted(report)}")
 
 
+def widths(work):
+    """A width the author gives is kept, and small labels are told either way."""
+    chain = "flowchart LR\n " + " --> ".join(f"n{i}[step {i}]" for i in range(10))
+    many = "flowchart TD\n" + "".join(f" r --> m{i}[node {i}]\n" for i in range(14))
+    short = "flowchart TD\n A[first] --> B[second]"
+    for columns in (1, 2, 3):
+        for width, small in (("200pt", False), ("5mm", True), ("100%", False), ("2%", True)):
+            source = f"---\ncolumns: {columns}\n---\n\n```mermaid {{width={width}}}\n{short}\n```\n"
+            (work / "a.md").write_text(source, encoding="utf-8")
+            run = subprocess.run([MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True, text=True)
+            if ("diagram-text-too-small" in run.stderr) != small or run.returncode:
+                problems.append(f"width {width} in {columns} columns: {run.stderr[:200]!r}")
+        for chart in (chain, many):
+            (work / "a.md").write_text(f"---\ncolumns: {columns}\n---\n\n```mermaid {{width=30mm}}\n{chart}\n```\n", encoding="utf-8")
+            run = subprocess.run([MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True, text=True)
+            if "diagram-text-too-small" not in run.stderr:
+                problems.append(f"an unreadable {chart[:12]!r} at 30mm is not reported, {columns} columns")
+    # Twice the width, twice the letters: the width asked for is the one drawn.
+    sizes = []
+    for width in ("120pt", "240pt"):
+        (work / "a.md").write_text(f"```mermaid {{width={width}}}\n{short}\n```\n", encoding="utf-8")
+        subprocess.run([MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True)
+        textpage = pdfium.PdfDocument((work / "a.pdf").read_bytes())[0].get_textpage()
+        sizes.append(printed_size(textpage, textpage.get_text_range().index("first")))
+    if abs(sizes[1] / sizes[0] - 2) > 0.01:
+        problems.append(f"a given width is not kept: labels of {sizes}")
+
+
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, typefaces, samples):
+    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, samples):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

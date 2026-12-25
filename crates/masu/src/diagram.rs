@@ -222,14 +222,18 @@ impl Measure {
                 attribute(tag, "x"),
                 attribute(tag, "y"),
             ) {
-                // Messages are set at 16 units, one line to an element.
+                // Messages are set at 16 units, one line to an element. Kana
+                // and kanji stand taller than Latin letters, so their ground
+                // reaches higher.
                 let (size, height) = (16.0, 18.0);
+                let rise = if words.chars().any(|c| self.needs_cjk(c)) { 2.0 } else { 0.0 };
                 let width = self.width(words, size, false) + 4.0;
                 let _ = write!(
                     out,
-                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{width:.2}\" height=\"{height}\" fill=\"#ffffff\" stroke=\"none\"/>",
+                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{width:.2}\" height=\"{}\" fill=\"#ffffff\" stroke=\"none\"/>",
                     x - width / 2.0,
-                    y + size - height / 2.0,
+                    y + size - height / 2.0 - rise,
+                    height + rise,
                 );
             }
             out.push_str(tag);
