@@ -448,6 +448,11 @@ fn compile_inner(request: &Request) -> Result<Output> {
     if !["booktabs", "grid"].contains(&table_style.as_str()) {
         return Err(usage("table_style must be `booktabs` or `grid`"));
     }
+    if let Some(rule) = &s.title_rule
+        && !["none", "ruled", "top", "bottom"].contains(&rule.as_str())
+    {
+        return Err(usage("title_rule must be `none`, `ruled`, `top` or `bottom`"));
+    }
     let toc_depth = s.toc_depth.unwrap_or(3);
     if !(1..=6).contains(&toc_depth) {
         return Err(usage("toc_depth must be between 1 and 6"));
@@ -498,6 +503,7 @@ fn compile_inner(request: &Request) -> Result<Output> {
         ("header", running(&s.header)),
         ("footer", running(&s.footer)),
         ("table-style", string(&table_style)),
+        ("title-rule", s.title_rule.as_deref().map_or_else(auto, string)),
         ("accent", color(s.accent_color.as_deref().unwrap_or("#1a3f6f"), "accent_color")?),
         ("text-color", color(s.text_color.as_deref().unwrap_or("#111111"), "text_color")?),
         ("lang", string(&lang)),

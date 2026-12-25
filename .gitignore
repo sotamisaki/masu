@@ -7,5 +7,7 @@ node_modules/
 packages/python/bin/
 packages/javascript/platforms/*/bin/
 *.pdf
+# Rendered samples kept in the repository
+!examples/title-rules/*.pdf
 *.pdf.manifest.json
 .DS_Store

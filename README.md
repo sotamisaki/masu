@@ -39,6 +39,21 @@ citations with CSL styles, table of contents, one to three columns, headers and
 footers. Mermaid and other diagram languages and raw HTML are **not** rendered;
 they are reported as errors. See [Markdown syntax](docs/markdown.md).
 
+## Title rules
+
+Any theme can set the title between rules; none does unless asked.
+
+```yaml
+---
+title: A Paper
+title_rule: ruled   # none (default), ruled, top or bottom
+---
+```
+
+Samples of all four, with their PDFs, are in
+[examples/title-rules](examples/title-rules). Details:
+[Configuration](docs/configuration.md#title-rules).
+
 ## Documentation
 
 | | |

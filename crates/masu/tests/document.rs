@@ -221,6 +221,30 @@ fn the_last_page_of_columns_is_balanced_unless_turned_off() {
 }
 
 #[test]
+fn title_rules_are_off_unless_asked_for() {
+    for theme in masu::themes() {
+        for body in ["---\ntitle: A title\n---\ntext\n", "# A title\n\ntext\n"] {
+            let build = |rule: Option<&str>| {
+                let dir = project(&[("paper.md", body)]);
+                let mut req = request(dir.path());
+                req.overrides = Settings {
+                    theme: Some(theme.name.to_string()),
+                    title_rule: rule.map(str::to_string),
+                    ..Settings::default()
+                };
+                compile(&req).unwrap().pdf
+            };
+            let plain = build(None);
+            assert_eq!(plain, build(Some("none")), "{}", theme.name);
+            let ruled = ["ruled", "top", "bottom"].map(|r| build(Some(r)));
+            assert!(ruled.iter().all(|pdf| *pdf != plain), "{}", theme.name);
+            assert!(ruled[0] != ruled[1] && ruled[0] != ruled[2] && ruled[1] != ruled[2]);
+            assert_eq!(ruled[0], build(Some("ruled")), "{}", theme.name);
+        }
+    }
+}
+
+#[test]
 fn wide_formulas_tables_and_every_alert_level_compile_in_columns() {
     let terms = "\\lambda_1 x_1 + ".repeat(16);
     let alerts: String = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
@@ -298,6 +322,7 @@ fn invalid_settings_are_usage_errors() {
         "accent_color: red",
         "language: \"\\\"x\"",
         "table_style: fancy",
+        "title_rule: double",
         "toc_depth: 0",
         "paper: a99",
     ] {

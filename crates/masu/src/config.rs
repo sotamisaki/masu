@@ -124,6 +124,10 @@ pub struct Settings {
     pub header: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub footer: Option<String>,
+    /// Rules around the title: `none`, `ruled`, `top` or `bottom`. Left out, the
+    /// theme decides; the built-in themes draw none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_rule: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub table_style: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

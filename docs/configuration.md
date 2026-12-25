@@ -60,6 +60,7 @@ the APIs' `settings`. `[document]` accepts the document group only.
 | `toc_depth` | integer |
 | `header`, `footer` | `"left \| center \| right"` with `{title}`, `{date}`, `{section}`, `{page}`, `{total}`; `""` turns the theme's own off |
 | `table_style` | `booktabs` or `grid` |
+| `title_rule` | `none`, `ruled`, `top` or `bottom`: rules around the title, see below |
 | `accent_color`, `text_color` | `#rrggbb` |
 | `bibliography` | `.bib` or Hayagriva `.yml` file |
 | `citation_style` (or `csl`) | built-in CSL name or `.csl` file |
@@ -81,6 +82,45 @@ the page, or else of the one continuing onto it.
 
 Paths in settings are relative to the file that states them and must stay inside
 the project root.
+
+## Title rules
+
+`title_rule` draws rules around the title, in any theme.
+
+| Value | Above | Below |
+|---|---|---|
+| `none` | – | – |
+| `ruled` | yes | yes |
+| `top` | yes | – |
+| `bottom` | – | yes |
+
+Left out, the theme decides, and the built-in themes draw none. `none` also
+removes a rule that a theme of your own would draw.
+
+```yaml
+---
+title: A Paper
+title_rule: ruled
+---
+```
+
+```sh
+masu build paper.md --set title_rule=ruled
+```
+
+```toml
+# masu.toml
+[layout]
+title_rule = "ruled"
+```
+
+The rules span the text block, also over columns, and enclose the title and the
+subtitle; authors and the abstract follow outside them. The upper rule is
+1.5 pt in dark grey and the lower 0.6 pt in mid grey, so the two stay distinct
+in monochrome. A document without `title` whose single top-level heading serves
+as its title is ruled the same way. A document with neither gets no rule.
+
+See [examples/title-rules](../examples/title-rules).
 
 ## Fonts
 

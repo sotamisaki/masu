@@ -46,6 +46,7 @@ Lines only show structure, and their weight says which kind:
 | Structure | 0.6 pt, mid grey | top and bottom of a table |
 | Division | 0.4 pt, light grey | under a table header, grid lines, footnotes |
 | Severity | 0.6 to 2.4 pt | alerts, heavier with consequence |
+| Title | 1.5 pt dark above, 0.6 pt mid below | only with [`title_rule`](configuration.md#title-rules) |
 
 The differences are in weight and lightness, so they survive monochrome print.
 
@@ -58,7 +59,10 @@ filled arrowheads, and labels in near-black at about the size of the body text.
 ## Design tokens
 
 Sizes, spacing and behaviour are tokens with shared defaults. Override any of
-them; sizes and spaces are multiples of the body size.
+them; sizes and spaces are multiples of the body size. `title-rule` takes the
+same values as the [`title_rule`](configuration.md#title-rules) setting, which
+overrides it; `true`, its earlier form, still draws a line under the whole
+title block.
 
 ```typst
 #let theme(body) = base(body, tokens: (

@@ -14,3 +14,6 @@ align, and alerts are weighted by severity. Table columns are sized to reduce
 wrapping, notes in a table are lettered and kept under it, and equations stay
 with the text that explains them. Nothing held in one piece may run off the
 page: tall tables, listings and derivations break instead.
+
+`title_rule` (`none`, `ruled`, `top`, `bottom`) sets the title between rules in
+any theme.

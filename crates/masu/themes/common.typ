@@ -31,7 +31,7 @@
   indent: false, // first-line indent instead of space between paragraphs
   // Title block
   title-align: left,
-  title-rule: false,
+  title-rule: "none", // "ruled", "top" or "bottom"; `title_rule` overrides it
   summary-style: "abstract", // "abstract", "summary" or "lead"
   date-style: "long", // "long" or "iso"
   // Navigation: used only when the author says nothing
@@ -48,6 +48,11 @@
 // Rules are thin and grey so that the text stays in front.
 #let hairline = 0.4pt + luma(185)
 #let table-rule = 0.6pt + luma(135)
+// Around a title. The upper rule opens the document and is the heavier of the
+// two; the lower one is as quiet as a table's. Both differ in weight and tone,
+// so the order survives greyscale.
+#let title-rule-top = 1.5pt + luma(75)
+#let title-rule-bottom = 0.6pt + luma(135)
 #let side-rule(paint) = (left: 0.6pt + paint)
 #let code-fill = luma(249)
 
@@ -442,18 +447,50 @@
 
 #let has-title-block = meta.title != none or meta.authors.len() > 0 or meta.abstract != none
 
+// The rules asked for by the author, or else by the theme. A theme written for
+// the earlier boolean keeps its line under the whole title block.
+#let title-rule-kind(t) = if cfg.title-rule != auto { cfg.title-rule } else if type(t.title-rule) == str {
+  t.title-rule
+} else { "none" }
+
+// A title between rules. The gaps are measured from the letters: the lower one
+// is wider to clear descenders and the foot of Japanese characters.
+#let ruled-title(t, body) = {
+  let kind = title-rule-kind(t)
+  if kind == "none" { return body }
+  let ascent = size * t.title-size * 0.1
+  let descent = size * t.title-size * 0.3
+  let parts = (body,)
+  if kind != "bottom" {
+    parts = (line(length: 100%, stroke: title-rule-top), v(size * 0.8 + ascent)) + parts
+  }
+  if kind != "top" {
+    parts += (v(size * 0.6 + descent), line(length: 100%, stroke: title-rule-bottom))
+  }
+  stack(dir: ttb, ..parts)
+}
+
 #let title-block(t) = {
   set align(t.title-align)
   set par(first-line-indent: 0pt, justify: false)
   let centred = t.title-align == center
-  if meta.title != none {
-    block(below: size * 0.9, {
-      set par(leading: 0.5em)
-      set text(size: size * t.title-size, weight: "bold", hyphenate: false, font: heading-fonts(t))
-      balanced(meta.title)
-    })
+  let title = {
+    if meta.title != none {
+      block(below: size * 0.9, {
+        set par(leading: 0.5em)
+        set text(size: size * t.title-size, weight: "bold", hyphenate: false, font: heading-fonts(t))
+        balanced(meta.title)
+      })
+    }
+    if meta.subtitle != none { block(above: size * 0.7, text(size: 1.15em, fill: muted, balanced(meta.subtitle))) }
   }
-  if meta.subtitle != none { block(above: size * 0.7, text(size: 1.15em, fill: muted, balanced(meta.subtitle))) }
+  let kind = title-rule-kind(t)
+  if meta.title == none or kind == "none" { title } else {
+    block(
+      width: 100%, breakable: false, below: size * if kind == "top" { 0.9 } else { 1.5 },
+      ruled-title(t, block(width: 100%, title)),
+    )
+  }
 
   // Who and when, as one quiet group under the title.
   if meta.authors.len() > 0 {
@@ -511,7 +548,7 @@
     }
   }
 
-  if t.title-rule {
+  if t.title-rule == true and cfg.title-rule == auto {
     block(above: size * 1.6, below: 0pt, line(length: 100%, stroke: hairline))
     v(size * 1.3)
   } else {
@@ -615,13 +652,15 @@
         if t.section-rule and it.level == 1 and not opens {
           block(width: 100%, below: size * 0.9, line(length: 100%, stroke: hairline))
         }
-        balanced({
+        let words = balanced({
           if it.numbering != none and not title {
             counter(heading).display(it.numbering)
             h(if japanese { 1em } else { 0.75em })
           }
           it.body
         })
+        // A lone top-level heading is the title, and is ruled like one.
+        if title { ruled-title(t, words) } else { words }
       },
     )
   }
