@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use typst::foundations::{Bytes, Datetime, Smart};
 use typst::introspection::{Introspector, MetadataElem};
-use typst::layout::{Frame, FrameItem};
+use typst::layout::{Frame, FrameItem, Point};
 
 const MAX_PAGES: usize = 5000;
 
@@ -232,13 +232,15 @@ fn typeset(
     fonts: Vec<typst::text::Font>,
     timestamp: Option<Datetime>,
     config: &str,
-    balance: bool,
+    columns: usize,
 ) -> Typeset {
     let mut tail = 0;
+    files.insert("/config.typ".into(), Bytes::from_string(""));
+    // One world for every pass: only the two settings below differ.
+    let mut world = MemoryWorld::new(std::mem::take(&mut files), fonts, timestamp);
     let mut run = |spacer: u32, tail: usize| {
         let config = format!("{config}#let balance = {spacer}pt\n#let tail-break = {tail}\n");
-        files.insert("/config.typ".into(), Bytes::from_string(config));
-        let world = MemoryWorld::new(files.clone(), fonts.clone(), timestamp);
+        world.set_file("/config.typ", Bytes::from_string(config));
         typst::compile::<typst_layout::PagedDocument>(&world)
     };
     let mut best = run(0, tail);
@@ -254,23 +256,92 @@ fn typeset(
     }
     let Ok(document) = &best.output else { return best };
     let Some(last) = document.pages().last() else { return best };
-    if !balance || original.pages > MAX_PAGES {
+    if columns < 2 || original.pages > MAX_PAGES {
         return best;
     }
     // Balancing takes room away, and an image given less room than it needs is
     // made smaller, down to nothing.
     let unbalanced = Quality::of(document);
-    let (mut low, mut high) = (0_u32, last.frame.height().to_pt() as u32);
+    let height = last.frame.height().to_pt() as u32;
+    let guess = balancing_guess(&last.frame, columns);
+    largest(height, guess, |spacer| {
+        let attempt = run(spacer, tail);
+        let fits = attempt.output.as_ref().is_ok_and(|d| Quality::of(d).no_worse_than(&unbalanced));
+        if fits {
+            best = attempt;
+        }
+        fits
+    });
+    best
+}
+
+/// The largest number under `limit` that `fits`, taking 0 to fit, `limit` not
+/// to, and everything under one that fits to fit as well. It looks near
+/// `guess` first, in widening steps, and then halves what is left.
+fn largest(limit: u32, guess: u32, mut fits: impl FnMut(u32) -> bool) -> u32 {
+    let (mut low, mut high) = (0, limit);
+    let mut step = 8;
+    let mut probe = guess.clamp(1, limit.saturating_sub(1).max(1));
+    // Which side of the guess the answer is on is not known until it is tried.
+    let mut up = None;
     while low + 1 < high {
-        let middle = u32::midpoint(low, high);
-        let attempt = run(middle, tail);
-        if attempt.output.as_ref().is_ok_and(|d| Quality::of(d).no_worse_than(&unbalanced)) {
-            (low, best) = (middle, attempt);
+        let fit = fits(probe);
+        if fit {
+            low = probe;
         } else {
-            high = middle;
+            high = probe;
+        }
+        if low + 1 >= high {
+            break;
+        }
+        let towards = *up.get_or_insert(fit);
+        probe = if fit != towards {
+            // Both sides are known.
+            step = u32::MAX;
+            u32::midpoint(low, high)
+        } else if fit {
+            low.saturating_add(step)
+        } else {
+            high.saturating_sub(step)
+        };
+        if probe <= low || probe >= high {
+            step = u32::MAX;
+            probe = u32::midpoint(low, high);
+        }
+        step = step.saturating_mul(2);
+    }
+    low
+}
+
+/// The guess below tends to take a little too much.
+const GUESS_MARGIN_PT: f64 = 16.0;
+
+/// About the room that would have to be taken from the foot of the last page
+/// for its columns to come out even: what is free once their text is shared
+/// out. Only where the search starts; the layout decides.
+fn balancing_guess(page: &Frame, columns: usize) -> u32 {
+    fn walk(frame: &Frame, at: Point, found: &mut Vec<Point>) {
+        for (position, item) in frame.items() {
+            let position = at + *position;
+            match item {
+                FrameItem::Group(group) => walk(&group.frame, position, found),
+                FrameItem::Text(_) | FrameItem::Image(..) | FrameItem::Shape(..) => found.push(position),
+                _ => {}
+            }
         }
     }
-    best
+    let mut found = Vec::new();
+    walk(page, Point::zero(), &mut found);
+    let (width, height) = (page.width().to_pt(), page.height().to_pt());
+    let Some(top) = found.iter().map(|p| p.y.to_pt()).min_by(f64::total_cmp) else { return 0 };
+    // What lies as far down as the top margin reaches is the page number.
+    let mut feet = vec![top; columns];
+    for point in found.iter().filter(|p| p.y.to_pt() < height - top) {
+        let column = ((point.x.to_pt() / width * columns as f64) as usize).min(columns - 1);
+        feet[column] = feet[column].max(point.y.to_pt());
+    }
+    let used: f64 = feet.iter().map(|foot| foot - top).sum();
+    (height - 2.0 * top - used / columns as f64 - GUESS_MARGIN_PT).max(0.0) as u32
 }
 
 /// What laying a document out again must not make worse.
@@ -789,8 +860,9 @@ fn compile_inner(request: &Request) -> Result<Output> {
         None => None,
     };
     let fonts_list: Vec<typst::text::Font> = font_files.iter().flat_map(|f| f.fonts.clone()).collect();
-    let balance = columns > 1 && s.balance_columns.unwrap_or(true);
-    let mut result = typeset(files.clone(), fonts_list.clone(), timestamp, &config_typ, balance);
+    // One column has nothing to even out.
+    let balanced = if s.balance_columns.unwrap_or(true) { usize::from(columns) } else { 1 };
+    let mut result = typeset(files.clone(), fonts_list.clone(), timestamp, &config_typ, balanced);
     // Tables that only fit across the page are moved there, and laid out again.
     let spanned: BTreeSet<usize> = result
         .output
@@ -799,7 +871,7 @@ fn compile_inner(request: &Request) -> Result<Output> {
     if !spanned.is_empty() {
         let main = emit_main(spanned);
         files.insert("/main.typ".into(), Bytes::from_string(main));
-        result = typeset(files, fonts_list, timestamp, &config_typ, balance);
+        result = typeset(files, fonts_list, timestamp, &config_typ, balanced);
     }
     if let Ok(typeset) = &result.output {
         let count = |label| marked(typeset, label).len();
@@ -978,7 +1050,7 @@ mod tests {
                 ("/main.typ".to_string(), Bytes::from_string(main)),
                 ("/i.svg".to_string(), Bytes::from_string(SQUARE.to_string())),
             ]);
-            let kept = typeset(files.clone(), Vec::new(), None, "", false).output.expect("typesets");
+            let kept = typeset(files.clone(), Vec::new(), None, "", 1).output.expect("typesets");
             let quality = Quality::of(&kept);
             assert_eq!(quality.pages, 1);
             assert_eq!(quality.images, [(20_000, 20_000)]);
@@ -986,6 +1058,25 @@ mod tests {
     }
 
     /// Labels at exact sizes around the least one, through the whole build.
+    /// The search finds what halving from the middle finds, wherever it starts.
+    #[test]
+    fn the_largest_that_fits_is_found_from_any_guess() {
+        for limit in [1_u32, 2, 7, 100, 842] {
+            for answer in (0..limit).step_by(1 + limit as usize / 60) {
+                for guess in [0, 1, answer.saturating_sub(9), answer, answer + 1, answer + 70, limit] {
+                    let mut tried = 0;
+                    let found = largest(limit, guess, |n| {
+                        tried += 1;
+                        assert!(n > 0 && n < limit, "{n} of {limit}");
+                        n <= answer
+                    });
+                    assert_eq!(found, answer, "limit {limit}, guess {guess}");
+                    assert!(tried <= 22, "{tried} tries: limit {limit}, guess {guess}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_label_under_seven_points_is_reported_and_seven_is_not() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));

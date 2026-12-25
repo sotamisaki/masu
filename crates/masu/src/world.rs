@@ -34,6 +34,13 @@ impl MemoryWorld {
     }
 }
 
+impl MemoryWorld {
+    /// Changes one file, for another pass over the same document.
+    pub fn set_file(&mut self, path: &str, data: Bytes) {
+        self.files.insert(path.into(), data);
+    }
+}
+
 impl World for MemoryWorld {
     fn library(&self) -> &LazyHash<Library> {
         &self.library
