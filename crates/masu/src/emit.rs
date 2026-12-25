@@ -100,11 +100,18 @@ fn long(block: &Block) -> bool {
     text.chars().map(|c| if is_cjk(c) { 2 } else { 1 }).sum::<usize>() > 220
 }
 
+/// Whether an equation has so many lines that it may not fit on a page. Such a
+/// derivation is broken between lines instead of being kept whole.
+fn derivation(block: &Block) -> bool {
+    matches!(block, Block::Equation { typst, .. } if typst.matches(" \\ ").count() >= 20)
+}
+
 /// For blocks that open with a short run of equations followed by their
 /// explanation, the position of the explanation.
 fn explained(blocks: &[Block]) -> Option<usize> {
     let run = blocks.iter().take_while(|b| matches!(b, Block::Equation { .. })).count();
-    ((1..=4).contains(&run) && explains(blocks.get(run))).then_some(run)
+    ((1..=4).contains(&run) && !blocks[..run].iter().any(derivation) && explains(blocks.get(run)))
+        .then_some(run)
 }
 
 /// A paragraph that announces what follows: it ends with a colon or refers to
@@ -583,11 +590,19 @@ impl Emitter<'_> {
             Block::Equation { typst, label, numbered } => {
                 let numbering =
                     if *numbered && (self.number_equations || label.is_some()) { "\"(1)\"" } else { "none" };
+                // The rule only takes hold from outside the element it sets.
+                let long = derivation(block);
+                if long {
+                    out.push_str("#[#show math.equation: set block(breakable: true)\n");
+                }
                 let _ = write!(out, "#math.equation(block: true, numbering: {numbering}, $ {typst} $)");
                 if let Some(l) = label {
                     let _ = write!(out, " #label({})", string(l));
                 }
                 out.push('\n');
+                if long {
+                    out.push_str("]\n");
+                }
             }
             Block::Rule => out.push_str("#thematic-break()\n"),
             Block::PageBreak => out.push_str("#pagebreak(weak: true)\n"),

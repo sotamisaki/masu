@@ -109,6 +109,16 @@ def pagination(work):
         if not any("zqxexplain" in p and "=" in p for p in pages):
             problems.append(f"equation parted from the start of a long explanation at offset {offset}")
 
+    # A derivation taller than a page goes on over the next, every line of it.
+    rows = " \\\\\n".join(f"a &= {n}" for n in range(1000, 1090))
+    document = build(work, f"Start.\n\n$$\n\\begin{{aligned}}\n{rows}\n\\end{{aligned}}\n$$\n\nEnd.\n")
+    # Only what is on the paper counts: text beyond its edge is still in the file.
+    pages = [
+        re.sub(r"\s+", "", page.get_textpage().get_text_bounded(0, 0, *page.get_size())) for page in document
+    ]
+    if not all(any(str(n) in page for page in pages) for n in range(1000, 1090)):
+        problems.append("a long derivation runs off the page")
+
     sentence = "Reproducible typesetting depends on every input being named and local. "
     items = "".join(f"{i}. zqitem{i} compare the two files line by line.\n" for i in range(1, 7))
     for columns in (1, 2):
