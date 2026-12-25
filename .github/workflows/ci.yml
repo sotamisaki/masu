@@ -48,7 +48,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - run: sh scripts/fetch-fonts.sh
       - run: rustup target add ${{ matrix.target }}
-      - run: cargo test --workspace --locked --target ${{ matrix.target }}
+      - run: cargo test --workspace --locked --no-fail-fast --target ${{ matrix.target }}
       - run: cargo build --release --locked -p masu-cli --target ${{ matrix.target }}
       - name: Reproducibility
         run: |

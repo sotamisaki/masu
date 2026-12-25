@@ -9,8 +9,12 @@ serif=$cjk/9b0f1436e455d902de067a2501422e5dc71ad16b/Serif/SubsetOTF/JP
 sans=$cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/SubsetOTF/JP
 ss=https://raw.githubusercontent.com/adobe-fonts/source-sans/3.052R/OTF
 
+# Retried because the host now and then answers 503. A file takes its name
+# only once it has arrived whole.
 get() {
-    [ -f "fonts/$1" ] || curl --proto '=https' -sSfL -o "fonts/$1" "$2/$1"
+    [ -f "fonts/$1" ] && return
+    curl --proto '=https' -sSfL --retry 5 --retry-connrefused -o "fonts/$1.part" "$2/$1"
+    mv "fonts/$1.part" "fonts/$1"
 }
 get NotoSerifJP-Regular.otf "$serif"
 get NotoSerifJP-Bold.otf "$serif"
