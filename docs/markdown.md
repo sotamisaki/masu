@@ -108,7 +108,13 @@ at the end, or at `<!-- bibliography -->`.
   starting with "where", "with", "here", "in which", "ここで" or "ただし", or with
   "Where" or "Here" when it also has an inline formula. Up to four equations in
   a row stay together with that paragraph, unless the group is taller than 40%
-  of the page.
+  of the page. Before a long explanation the equations hold on to its first
+  lines only, so that no large hole is left.
+- An equation of more than 20 lines may break between them. The PDF engine
+  prints its number on each part.
+- A reference list shorter than 35% of the page is kept whole, and an entry is
+  never cut in two. A short last section left alone on the last page, apart from
+  its heading, moves over together with it.
 - A code listing of up to 14 lines and 1,200 bytes is not split.
 - `<!-- pagebreak -->` always wins over these rules.
 
@@ -135,8 +141,12 @@ Figure: How a build runs {#fig:flow}
   `@fig:flow` can refer to it. It is optional, and so is `width`.
 - Labels use the document's fonts and are printed a little smaller than the body
   text. A diagram that is wider than the column, or taller than most of the
-  page, is scaled down, and its labels with it. Without `width`, check wide
-  `LR` charts and two-column documents: `TD` often reads better there.
+  page, is scaled down, and its labels with it. A flowchart is first redrawn
+  with labels wrapped narrower, and a captioned one may span the columns. Labels
+  that still print under 7 pt are warned of as `diagram-text-too-small`, with
+  the size and the line; `TD` often reads better than a long `LR` chart.
+- A label on a line has a white ground, so that the line does not run through
+  it. This applies to diagrams Masu draws, not to your own SVG files.
 - Diagrams are greyscale. An `%%{init}%%` directive or a `style` line in the
   diagram changes that for one diagram.
 - Rendering is by [merman](https://github.com/Latias94/merman) 0.13.1, a Rust

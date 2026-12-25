@@ -25,7 +25,12 @@ diagrams span both columns, and an equation too wide to be shrunk is reported
 
 English titles break between phrases, heading depth follows the outline rather
 than the count of `#`, only an opening heading can become the title, short
-affiliations share a line, and three columns have their own defaults. A table
+affiliations share a line, and three columns have their own defaults.
+
+Diagram labels print near the size of the text, on grounds that hide the line
+under them; those under 7 pt are reported (`diagram-text-too-small`). Endings
+and short reference lists stay whole, a long explanation may break after its
+equation, and an equation of many lines breaks across pages. A table
 that is too wide is fitted step by step or reported (`table-cell-overflow`,
 `table-too-wide`) instead of running off the page.
 

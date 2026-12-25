@@ -42,20 +42,24 @@ and a published PDF must equal the fresh one byte for byte.
 
 | Document | SHA-256 |
 |---|---|
-| `academic-english-double-paper` | `c3e176e5fae68e1ed620982a87f8c3bfd6b62a8d1b6fd796e0e9a968396f13f6` |
-| `academic-english-single-paper` | `ae179e90519b75ff37a4658e4aa23251c69c5a4a1b02197f5f6136cf6ecf9d50` |
-| `academic-japanese-double-paper` | `924f5a4101d28bb76d963c9339a561330ce0ecd8fdb775d665f84cac33edb3ac` |
-| `academic-japanese-single-paper` | `51cb7c03f40f9e36852ff3e1dd427868095478c718e78a74d9c94e08dc222b68` |
-| `diagrams-diagrams` | `9c648a7322c44cadadc11b33f212c4c7b1b826c3c1c9241780eb41cb28169932` |
+| `academic-english-double-paper` | `464b6711056b912d12501bf71fc45a427665bde3520f24bf772f1a52a16d9295` |
+| `academic-english-single-paper` | `8865e79387d6ac4cc214cb820eaef90c49169362e91c387dfca2475cb82b7bab` |
+| `academic-japanese-double-paper` | `f7bf47cc4a5f0b5d33487327239d580d242811469dbc529c2242e1f0e9d63241` |
+| `academic-japanese-single-paper` | `1e50a1fb8d329892793e5df2cd7c7eb124a50c1f2e58e65b2cab4c24bc960189` |
+| `diagrams-diagrams` | `d19dabc5a078759ca9a82d3182d91ad128aa87e46aef93c950143da04044a4aa` |
 | `features-paper` | `694ac0570a932b6b235d660bc23b312f2884906372bed50d17d8fc4c53ec1380` |
 | `japanese-paper` | `f9c55c2b76c2fd01a7c103f99e0bde29aed04c0c390a35302fe2970dc0713f06` |
 | `minimal-essay` | `b62270b39c467b1378d6d1a0eb47db517b6958e9129b7bee077b322b2fcb2c6a` |
-| `report-report` | `2a7c64357def83101cc88bc75701929d6d87fbf5038a966958f82dae83bb4f74` |
+| `report-report` | `9f66165a86543a1cf76dbf737de3f5454038a181f6a996bcbab70af6046045e8` |
 | `specification-spec` | `fef299c13615f5bfb951bd60496153b4fe4444aeee517f041d538aa059649516` |
 | `stress-bibliography-bibliography` | `3c7ebf56244c80ba52af6d269161bf3869b983d546e523be8e8172447e84111f` |
+| `stress-columns-columns` | `6290670000ec2046c7a04291b0c70a4711aa312af3b436cf93b7fddc49f28612` |
+| `stress-diagrams-diagrams` | `81a302d071748032fb3c92d0facfa26198c849cb4da6475afc45a6691d3400d5` |
 | `stress-equations-equations` | `486f7fae6576a549c494f374419b090d146445e90b303e2cd6a0689481cec42d` |
 | `stress-long-table-long-table` | `470b8e33e178dbfe2f68bc742cf9924554eca554d4b9b219a2df9c536dbffa98` |
 | `stress-long-title-long-title` | `37debaaf4d965cb6f39bb6cc00cc47e337ce6e6cff9d4149d3b5a3ab464a95c4` |
+| `stress-names-it's a (copy) [1] #2-paper` | `e0cde51f0e22c82712b4176561622477c9959d61ef391abe2c0b8df2305edab1` |
+| `stress-names-見本 report-paper` | `a8db848d47876a5753a947523898c7769bff596eba87702a1af79b7769387570` |
 | `stress-page-breaks-page-breaks` | `bb5da25b7ac294a057d39c5ca423ef6b26fe830cd64eca54702bfffd157d2632` |
 | `title-rules-bottom` | `11ec463f12dd4c5145b046998fbda60642656c0ea45781dcf5b5fb7c85701a80` |
 | `title-rules-japanese` | `fe70df676c10b66a3688604c10b79397f3bcd4a00a3604abde39c35555de3ba6` |

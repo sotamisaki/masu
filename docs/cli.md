@@ -67,4 +67,4 @@ Errors: `missing-reference`, `duplicate-label`, `invalid-label`,
 `typesetting`, `internal`. Warnings include `missing-footnote`,
 `unused-footnote`, `unknown-field`, `unsupported-option`, `invalid-orcid`,
 `invalid-doi`, `unknown-attribute`, `equation-too-wide`,
-`table-cell-overflow`, `table-too-wide`.
+`table-cell-overflow`, `table-too-wide`, `diagram-text-too-small`.

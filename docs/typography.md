@@ -55,6 +55,24 @@ article, preposition or conjunction, and a number parted from what it counts;
 a line starting with a preposition earns a little. They order the candidates
 and forbid none. Japanese titles keep the phrase rule.
 
+## Diagrams
+
+Labels of the academic samples, measured on the finished PDF in points:
+
+| Sample | Before → after |
+|---|---|
+| English, one column | 5.7 → 9.2 |
+| English, two columns | 6.3 → 8.7 |
+| Japanese, one column | 5.7 → 7.1 |
+| Japanese, two columns | 6.3 → 7.8 |
+
+Mermaid gives every flowchart shape a large least width, which made charts wide
+and the page shrank them. Without it, and with less padding, the same manuscript
+draws narrower. A second, narrower drawing with wrapped labels is used when the
+first would print under 8 pt. The Japanese samples stay below the 8.5 to 9 pt
+aimed at: their chart is a long `LR` chain, and turning it would change what the
+author wrote.
+
 ## Not adopted
 
 | Idea | Why not |
@@ -69,16 +87,24 @@ and forbid none. Japanese titles keep the phrase rule.
 | Space between paragraphs, as NeurIPS and ICML | the indent is the older convention of journals and of Japanese text |
 | Shrinking equations below 70% | they stop being readable; the build reports them instead |
 | Removing spaces around references in Japanese | the manuscript is not altered; write `図@fig:x` without spaces |
+| Outlining label text with a stroke | it thinned and damaged the letters in the PDF; a white ground does not |
+| Turning a wide `LR` chart to `TD` | the direction is the author's |
+| Moving a spanning table to the foot of its page | it is on the page that refers to it; floats at the top are the convention of journals |
+| Further number alignment in tables | decimal points already line up; aligning signs, exponents and units would guess at what a cell means |
+| Numbering only the last part of a broken equation | the engine prints the number on every part and offers no setting |
 
 The `report`, `minimal` and `specification` themes keep their own scale and
 margins. They receive the shared fixes only.
 
 ## Known trade-off
 
-A heading, the line introducing an equation, the equation and the paragraph
-explaining it move together. In two columns this can leave a column well short,
-as on the first page of the Japanese two-column sample. Parting them would be
-worse.
+A heading, the line introducing an equation, the equation and the first lines
+explaining it move together. In two columns this can leave a column short, as on
+the first page of the Japanese two-column sample, where about 190 pt are needed
+and 120 pt are free. Parting them would be worse.
+
+Balancing the last page is given up where it would add a page or shrink an image
+to make room.
 
 ## Checking
 
