@@ -16,5 +16,5 @@ has a Linux code sandbox and point it at `START_HERE.md`.
 
 It needs no network, root, Chromium, Docker or system packages. It **has not
 been tried inside ChatGPT** or any other hosted assistant; whether a given
-sandbox allows uploading and running a 70 MB executable is up to that service.
+sandbox allows uploading and running a 100 MB executable is up to that service.
 Verify it with the steps in [`bundle/START_HERE.md`](../bundle/START_HERE.md).
