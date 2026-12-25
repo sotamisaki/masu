@@ -23,6 +23,7 @@ Needs `pypdfium2`. The checks:
 - code in notes and tables: never under 7pt;
 - listings: shell code copied out of the PDF is what was written and parses;
 - faces: `academic` is serif throughout, other themes and chosen fonts stay;
+- the type scale: title and six heading levels, captions, notes, emphasis dots;
 - endings, long explanations and reference lists: not cut off awkwardly;
 - diagrams: labels of 7.5pt or more, no line through one, a warning otherwise;
 - every example: nothing off the paper, no heading alone at the foot of a
@@ -693,6 +694,59 @@ def typefaces(work):
         problems.append(f"report lost its sans Japanese headings: {sorted(report)}")
 
 
+def dashed_paths(document):
+    """How many dashed lines are drawn: emphasis dots are drawn as one."""
+    return sum(
+        pdfium.raw.FPDFPageObj_GetDashCount(item.raw) > 0
+        for page in document
+        for item in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_PATH], max_depth=8)
+    )
+
+
+def type_scale(work):
+    """Title and six heading levels step down in size, all bold and in the
+    faces of the text; captions and notes are not; nothing falls back."""
+    head = "---\ntitle: 題名 Title\nlanguage: ja\n---\n\n"
+    levels = "".join(f"{'#' * n} 見{n} Head{n}\n\n本文 body。\n\n" for n in range(1, 7))
+    rest = (
+        "文。脚注。[^n]\n\n[^n]: 注記文 footnote.\n\n| 列 | B |\n|--|--|\n| 値 | 1 |\n\nTable: 表題 caption\n\n"
+        "```mermaid\nflowchart TD\n  A[原稿 Draft] --> B[出力 Output]\n```\n"
+    )
+    document = build(work, head + levels + rest)
+    sizes = {}
+    for page in document:
+        text = page.get_textpage()
+        content = text.get_text_range()
+        for word in ["題名", "本文", "注記文", "表題", *(f"見{n}" for n in range(1, 7))]:
+            at = content.find(word)
+            if at >= 0 and word not in sizes:
+                sizes[word] = printed_size(text, at)
+    if len(sizes) != 10:
+        problems.append(f"type scale: some text is missing: {sorted(sizes)}")
+        return
+    steps = [sizes[word] for word in ["題名", *(f"見{n}" for n in range(1, 7)), "本文"]]
+    if any(a < b - 0.01 for a, b in zip(steps, steps[1:])) or not steps[0] > steps[1] > steps[2] > steps[3]:
+        problems.append(f"type scale: sizes do not step down: {[round(s, 2) for s in steps]}")
+    if not (sizes["注記文"] < sizes["本文"] and sizes["表題"] < sizes["本文"]):
+        problems.append(f"type scale: notes or captions are not smaller than the text: {sizes}")
+    used = faces(document)
+    bold = used.get("NotoSerifJP-Bold", "")
+    for word in ["題名", *(f"見{n}" for n in range(1, 7))]:
+        if word[0] not in bold:
+            problems.append(f"{word} is not set in bold Mincho")
+    for word in ("本文", "注記文", "表題", "原稿"):
+        if word not in used.get("NotoSerifJP-Regular", ""):
+            problems.append(f"{word} is not set in the Mincho of the text")
+    others = sorted(set(used) - {name for name in used if re.match(r"(NotoSerifJP|LibertinusSerif|DejaVuSansMono)", name)})
+    if others:
+        problems.append(f"type scale: fell back to {others}")
+
+    plain = build(work, "---\nlanguage: ja\n---\n\n本文と強調。\n")
+    dotted = build(work, "---\nlanguage: ja\n---\n\n本文と*強調*。\n")
+    if dashed_paths(dotted) <= dashed_paths(plain):
+        problems.append("Japanese emphasis lost its dots")
+
+
 def widths(work):
     """A width the author gives is kept, and small labels are told either way."""
     chain = "flowchart LR\n " + " --> ".join(f"n{i}[step {i}]" for i in range(10))
@@ -723,7 +777,7 @@ def widths(work):
 
 CHECKS = (
     tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning,
-    inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, explanations, listings,
+    inside_the_page, titles, author_lines, small_type, typefaces, type_scale, widths, collisions, explanations, listings,
     samples,
 )
 # The checks long enough to be worth dividing: their cases do not depend on one another.
