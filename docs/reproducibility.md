@@ -44,8 +44,9 @@ with `verify --rebuild` (`scripts/reproducibility.sh`).
 | `examples/japanese` (academic) | `34b4bc295b09d19aec41e4b64741bbd3a1980da956415b98eb743c9a024096b3` |
 | `examples/specification` (specification) | `76b597fba460da0921008192c8bd4d5b5781a39c769add3202eed7858b92ac3d` |
 | `examples/title-rules/ruled` (academic) | `b5740dd1efea50c4b486927d736b31e675a0660976d917e98d4ff02f4ea29bbe` |
+| `examples/diagrams` (academic) | `2ceda2b686908869ea18f6d67616696059c022def9812d1472cdd7348bf4e7ab` |
 
-All four hashes were identical in every environment below.
+All five hashes were identical in every environment below.
 
 | Environment | How it ran |
 |---|---|
