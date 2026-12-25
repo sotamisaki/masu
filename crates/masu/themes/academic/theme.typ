@@ -9,14 +9,19 @@
     it
   }
   base(body, tokens: (
-    title-size: 1.65,
+    title-size: 1.72,
+    subtitle-size: 1.1,
+    author-size: 1.05,
     title-align: center,
-    heading-sizes: (1.2, 1.08, 1.0),
+    title-below: 0.7,
+    heading-sizes: (1.24, 1.1, 1.0),
     heading-above: (2.0, 1.6, 1.3),
     heading-below: (0.9, 0.7, 0.6),
     leading: 0.66,
     justify: true,
     indent: true,
     table-align: center,
+    column-gutter: 8mm,
+    references-title: "References",
   ))
 }

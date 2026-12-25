@@ -3,12 +3,14 @@
 use crate::config::{self, CONFIG_FILE, Settings};
 use crate::diag::{Diagnostic, Error, ErrorKind, Result, Severity};
 use crate::emit::{Emitter, string};
+use crate::ir::Block;
 use crate::manifest::*;
 use crate::{VERSION, diagram, fonts, parse, sandbox, theme, world::MemoryWorld};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use typst::foundations::{Bytes, Datetime, Smart};
+use typst::introspection::Introspector;
 
 const MAX_PAGES: usize = 5000;
 
@@ -379,6 +381,9 @@ fn compile_inner(request: &Request) -> Result<Output> {
     merged.overlay(&overrides);
     let theme = theme::load(merged.theme.as_deref().unwrap_or("academic"), &root, &mut warnings)?;
     let mut s = theme.defaults.clone();
+    if merged.columns.or(s.columns).is_some_and(|c| c > 1) {
+        s.overlay(&theme.two_columns);
+    }
     s.overlay(&merged);
 
     // --- bibliography ---------------------------------------------------
@@ -596,12 +601,21 @@ fn compile_inner(request: &Request) -> Result<Output> {
         None => "none".into(),
     };
     let keywords = s.keywords.clone().unwrap_or_default();
+    // The look of a heading follows its rank among the levels used.
+    let levels: BTreeSet<u8> = document
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            Block::Heading { level, .. } => Some(*level),
+            _ => None,
+        })
+        .collect();
     let mut config_typ = String::from("#let cfg = (\n");
     for (k, v) in cfg {
         config_typ.push_str(&format!("  {k}: {v},\n"));
     }
     config_typ.push_str(&format!(
-        ")\n#let meta = (\n  title: {},\n  subtitle: {},\n  authors: {},\n  affiliations: {},\n  date: {},\n  doi: {},\n  keywords: {},\n  abstract: {},\n)\n",
+        ")\n#let meta = (\n  title: {},\n  subtitle: {},\n  authors: {},\n  affiliations: {},\n  date: {},\n  doi: {},\n  keywords: {},\n  abstract: {},\n  heading-levels: {},\n)\n",
         opt(&s.title),
         opt(&s.subtitle),
         array(authors),
@@ -610,6 +624,7 @@ fn compile_inner(request: &Request) -> Result<Output> {
         opt(&s.doi),
         array(keywords.iter().map(|k| string(k))),
         abstract_content,
+        array(levels.iter().map(u8::to_string)),
     ));
 
     let title = s.title.clone().or_else(|| document.first_heading.clone());
@@ -664,6 +679,23 @@ fn compile_inner(request: &Request) -> Result<Output> {
     let fonts_list = font_files.iter().flat_map(|f| f.fonts.clone()).collect();
     let balance = columns > 1 && s.balance_columns.unwrap_or(true);
     let result = typeset(files, fonts_list, timestamp, &config_typ, balance);
+    if let Ok(document) = &result.output {
+        let wide = document
+            .introspector()
+            .query_labelled()
+            .iter()
+            .filter(|c| c.label().is_some_and(|l| l.resolve().as_str() == "masu-wide-equation"))
+            .count();
+        if wide > 0 {
+            warnings.push(
+                Diagnostic::warning(
+                    "equation-too-wide",
+                    format!("{wide} equation(s) do not fit the line even at 70% of the text size"),
+                )
+                .hint("break them with `aligned` or `split`, or use fewer columns"),
+            );
+        }
+    }
     let typeset_error = |list: &[typst::diag::SourceDiagnostic]| Error {
         kind: ErrorKind::Document,
         diagnostics: list.iter().map(|d| Diagnostic::error("typesetting", typst_message(d))).collect(),

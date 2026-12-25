@@ -19,26 +19,39 @@
   // Type scale: title, then heading levels 1, 2 and 3 and below.
   title-size: 1.75,
   heading-sizes: (1.3, 1.12, 1.0),
+  subtitle-size: 1.15,
+  author-size: 1.0,
   // More space above a heading than below ties it to what it introduces.
   heading-above: (2.0, 1.6, 1.35),
   heading-below: (0.85, 0.7, 0.6),
-  heading-font: none, // none: the body face (Japanese: always a sans face)
+  heading-font: none, // none: the body face
+  cjk-heading-font: ("Source Sans 3", "Noto Sans JP"), // headings in Japanese
   section-rule: false, // a hairline over each top-level section
   // Paragraphs
   leading: 0.7,
   leading-cjk: 0.9, // Japanese needs more air between lines than Latin text
   justify: false,
   indent: false, // first-line indent instead of space between paragraphs
+  // With no space between paragraphs, equations and lists still need some.
+  display-spacing: 0.95,
+  // Blocks
+  code-size: 1.03, // of Typst's raw size, which is 0.8 of the body
+  block-spacing: 1.3, // code, quotes and alerts
+  figure-spacing: 1.6,
+  caption-gap: 0.75,
+  column-gutter: 6%,
   // Title block
   title-align: left,
   title-rule: "none", // "ruled", "top" or "bottom"; `title_rule` overrides it
   summary-style: "abstract", // "abstract", "summary" or "lead"
+  title-below: 1.6, // between the title block and the text
   date-style: "long", // "long" or "iso"
   // Navigation: used only when the author says nothing
   toc: false, // "auto": contents for documents long enough to need them
   header: none,
   footer: auto, // auto: a page number once there is more than one page
   table-align: left,
+  references-title: auto, // the heading over the reference list
 )
 
 #let ink = rgb(cfg.text-color)
@@ -51,8 +64,8 @@
 // Around a title. The upper rule opens the document and is the heavier of the
 // two; the lower one is as quiet as a table's. Both differ in weight and tone,
 // so the order survives greyscale.
-#let title-rule-top = 1.5pt + luma(75)
-#let title-rule-bottom = 0.6pt + luma(135)
+#let title-rule-top = 1.1pt + luma(75)
+#let title-rule-bottom = 0.5pt + luma(135)
 #let side-rule(paint) = (left: 0.6pt + paint)
 #let code-fill = luma(249)
 
@@ -124,6 +137,7 @@
     above: 1.3em, below: 1.3em, fill: look.fill, stroke: (left: look.rule + look.paint),
     {
       set par(first-line-indent: 0pt)
+      set par(spacing: 0.5em + if cfg.line-spacing == auto { 0.7em } else { cfg.line-spacing })
       block(below: 0.7em, sticky: true, text(size: 0.92em, weight: "bold", fill: look.label,
         if japanese { alert-labels.at(title, default: title) } else { title },
       ))
@@ -235,7 +249,7 @@
   let rows = int(cells.len() / columns)
   let booktabs = cfg.table-style != "grid"
   let outer = 0.2em
-  let inner = 0.8em
+  let inner = if cfg.columns > 1 { 0.5em } else { 0.8em }
   // Without vertical rules the outer padding goes, and the table shares the
   // left edge of the text.
   let inset(lead) = (x, y) => if x < lead { 0pt } else {
@@ -254,14 +268,26 @@
   })).width + 0.5pt
   let column(i) = (strong(header.at(i)),) + range(rows).map(r => cells.at(r * columns + i))
   let natural = range(columns).map(i => calc.max(..column(i).map(sized)) + padding(i))
-  let least = range(columns).map(i => {
+  // Japanese may break anywhere, but not gladly inside a word: a column is
+  // not narrowed below a phrase of up to eight characters (six if need be),
+  // nor below four characters in any case.
+  let narrowest(cap) = range(columns).map(i => {
     let widest = column(i).map(cell => {
-      let japanese = words(cell).contains(regex("[\p{Han}\p{Hiragana}\p{Katakana}]"))
+      let text = words(cell)
+      let japanese = text.contains(regex("[\p{Han}\p{Hiragana}\p{Katakana}]"))
       let floor = if japanese { sized([漢字漢字]) } else { 0pt }
+      if japanese and cap > 0 {
+        let held = text.matches(phrase).map(m => sized([#m.text]))
+        floor = calc.max(floor, calc.min(sized([漢] * cap), calc.max(0pt, ..held)))
+      }
       calc.max(floor, ..unbreakable(cell).map(sized))
     })
     calc.min(natural.at(i), calc.max(..widest) + padding(i))
   })
+  let least = narrowest(8)
+  for cap in (6, 0) {
+    if least.sum() > area.width { least = narrowest(cap) }
+  }
 
   // Rows are only held together when they are low enough to share a page.
   let tall(r) = calc.max(..range(columns).map(i => {
@@ -342,6 +368,17 @@
   if rows <= 12 { keep-together(result, share: 0.8) } else { result }
 })
 
+// Without a title in the metadata, a single top-level heading that opens the
+// document is its title.
+#let lone-title() = {
+  if meta.title != none { return false }
+  let all = query(heading)
+  all.len() > 0 and all.first().level == 1 and all.filter(h => h.level == 1).len() == 1
+}
+
+// The heading levels of the text, highest first. A title is not one of them.
+#let body-levels() = if lone-title() { meta.heading-levels.filter(l => l > 1) } else { meta.heading-levels }
+
 // ---------------------------------------------------------------------------
 // Running header and footer.
 
@@ -360,7 +397,8 @@
 // The top-level section a page belongs to.
 #let current-section() = {
   let page = here().page()
-  let all = query(heading.where(level: 1))
+  let top = body-levels().at(0, default: 1)
+  let all = query(heading).filter(h => h.level <= top)
   let on = all.filter(h => h.location().page() == page)
   let found = if on.len() > 0 { on.first() } else {
     all.filter(h => h.location().page() < page).at(-1, default: none)
@@ -438,9 +476,9 @@
 // ---------------------------------------------------------------------------
 // Title block.
 
-// Japanese sets every heading in the sans face.
+// Japanese sets headings in a sans face, apart from the Mincho of the text.
 #let heading-fonts(t) = if japanese {
-  ("Source Sans 3", "Noto Sans JP")
+  t.cjk-heading-font
 } else if t.heading-font == none { cfg.fonts } else { t.heading-font }
 
 #let display-date(style) = {
@@ -469,7 +507,7 @@
   let descent = size * t.title-size * 0.3
   let parts = (body,)
   if kind != "bottom" {
-    parts = (line(length: 100%, stroke: title-rule-top), v(size * 0.8 + ascent)) + parts
+    parts = (line(length: 100%, stroke: title-rule-top), v(size * 1.0 + ascent)) + parts
   }
   if kind != "top" {
     parts += (v(size * 0.6 + descent), line(length: 100%, stroke: title-rule-bottom))
@@ -489,7 +527,7 @@
         balanced(meta.title)
       })
     }
-    if meta.subtitle != none { block(above: size * 0.7, text(size: 1.15em, fill: muted, balanced(meta.subtitle))) }
+    if meta.subtitle != none { block(above: size * 0.7, text(size: t.subtitle-size * 1em, fill: muted, balanced(meta.subtitle))) }
   }
   let kind = title-rule-kind(t)
   if meta.title == none or kind == "none" { title } else {
@@ -505,7 +543,7 @@
       box(a.name)
       if a.marks.len() > 0 and meta.affiliations.len() > 1 { super(a.marks.map(str).join(",")) }
     })
-    block(above: size * 1.3, below: size * 0.7, people.join(labels.sep))
+    block(above: size * 1.3, below: size * 0.7, text(size: t.author-size * 1em, people.join(labels.sep)))
   }
   {
     set text(size: 0.85em, fill: muted)
@@ -559,7 +597,7 @@
     block(above: size * 1.6, below: 0pt, line(length: 100%, stroke: hairline))
     v(size * 1.3)
   } else {
-    v(size * 1.6)
+    v(size * t.title-below)
   }
 }
 
@@ -577,14 +615,6 @@
 // ---------------------------------------------------------------------------
 // Heading numbers.
 
-// Without a title in the metadata, a single top-level heading that opens the
-// document is its title.
-#let lone-title() = {
-  if meta.title != none { return false }
-  let all = query(heading)
-  all.len() > 0 and all.first().level == 1 and all.filter(h => h.level == 1).len() == 1
-}
-
 // Levels the document does not use are left out: no "0.1" when it starts at
 // "##", and a title takes no number.
 #let heading-number(..counts) = {
@@ -600,7 +630,8 @@
 #let base(body, tokens: (:)) = {
   let t = default-tokens + tokens
   let leading = if cfg.line-spacing == auto {
-    (if japanese { t.leading-cjk } else { t.leading }) * 1em
+    // Short Japanese lines are found again easily and can sit closer.
+    (if japanese { t.leading-cjk - if cfg.columns > 1 { 0.1 } else { 0 } } else { t.leading }) * 1em
   } else { cfg.line-spacing }
   let justify = if cfg.justify == auto { t.justify or japanese } else { cfg.justify }
 
@@ -630,7 +661,7 @@
     paper: cfg.paper, flipped: cfg.landscape, margin: cfg.margin, columns: cfg.columns,
     header: header, footer: footer,
   )
-  set columns(gutter: 6%)
+  set columns(gutter: t.column-gutter)
   set text(font: cfg.fonts, size: size, lang: cfg.lang, fill: ink, cjk-latin-spacing: auto)
   set text(region: "JP") if japanese
   set par(
@@ -642,9 +673,12 @@
 
   set heading(numbering: if cfg.number-headings { heading-number } else { none })
   show heading: it => context {
-    let level = calc.min(it.level, 3) - 1
+    // The highest level the document uses looks like a first level, so that a
+    // paper written from "##" is not set in the size of its subsections.
+    let rank = body-levels().filter(l => l < it.level).len()
+    let level = calc.min(rank, 2)
     // Deeper levels keep the size of the third and recede in tone.
-    let tone = if it.level > 3 { muted } else { ink }
+    let tone = if rank > 2 { muted } else { ink }
     let title = it.level == 1 and lone-title()
     let scale = if title { t.title-size } else { t.heading-sizes.at(level) }
     // The page top or the title block already separates the first section.
@@ -656,16 +690,19 @@
       above: size * t.heading-above.at(level),
       below: size * if title { 1.3 } else { t.heading-below.at(level) },
       {
-        if t.section-rule and it.level == 1 and not opens {
+        if t.section-rule and rank == 0 and not opens {
           block(width: 100%, below: size * 0.9, line(length: 100%, stroke: hairline))
         }
-        let words = balanced({
-          if it.numbering != none and not title {
-            counter(heading).display(it.numbering)
-            h(if japanese { 1em } else { 0.75em })
+        // Further lines start under the first letter, not under the number.
+        // Measured in a context of its own, where the heading's type applies.
+        let words = if it.numbering == none or title { balanced(it.body) } else {
+          context {
+            let number = counter(heading).display(it.numbering)
+            let gap = if japanese { 1em } else { 0.75em }
+            let hang = measure(number).width + gap.to-absolute()
+            balanced(par(hanging-indent: hang, { number; h(gap); it.body }))
           }
-          it.body
-        })
+        }
         // A lone top-level heading is the title, and is ruled like one.
         if title { ruled-title(t, words) } else { words }
       },
@@ -692,10 +729,10 @@
   set list(indent: 0.5em, body-indent: 0.6em, marker: ([•], [–]))
   set enum(indent: 0.5em, body-indent: 0.6em)
 
-  show raw: set text(font: cfg.mono-fonts, size: 1.1em)
+  show raw: set text(font: cfg.mono-fonts, size: t.code-size * 1em)
   set raw(theme: code-theme)
   show raw.where(block: true): it => block(
-    width: 100%, fill: code-fill, inset: (x: 1em, y: 0.9em), above: 1.3em, below: 1.3em,
+    width: 100%, fill: code-fill, inset: (x: 1em, y: 0.9em), above: size * t.block-spacing, below: size * t.block-spacing,
     // A short listing is read as one piece. Long lines wrap, so the length counts too.
     breakable: it.text.split("\n").len() > 14 or it.text.len() > 1200,
     { set par(justify: false, leading: 0.6em, first-line-indent: 0pt); it },
@@ -712,8 +749,8 @@
   show figure.where(kind: table): set figure.caption(position: top)
   // Long tables break and repeat their header; `data-table` holds short ones.
   show figure.where(kind: table): set block(breakable: true)
-  show figure: set block(above: 1.8em, below: 1.8em)
-  set figure(gap: 0.9em)
+  show figure: set block(above: size * t.figure-spacing, below: size * t.figure-spacing)
+  set figure(gap: size * t.caption-gap)
   show figure.caption: it => {
     set text(size: 0.88em)
     set par(justify: false, first-line-indent: 0pt, leading: if japanese { 0.7em } else { 0.55em })
@@ -730,6 +767,17 @@
     }))
   }
 
+  // Themes without space between paragraphs still set displays and lists
+  // apart; lists inside a list stay as close as its lines.
+  let display = if t.indent { size * t.display-spacing } else { auto }
+  show math.equation.where(block: true): set block(spacing: display)
+  show selector.or(list, enum): it => {
+    show list: set block(spacing: leading)
+    show enum: set block(spacing: leading)
+    it
+  }
+  show list: set block(spacing: display)
+  show enum: set block(spacing: display)
   set footnote.entry(separator: line(length: 20%, stroke: hairline), gap: 0.65em, clearance: 1.2em)
   show footnote.entry: set par(first-line-indent: 0pt)
   set math.equation(supplement: if japanese { "式" } else { auto })
@@ -738,13 +786,17 @@
   show math.equation.where(block: true): it => layout(area => {
     let room = area.width - if it.numbering == none { 0pt } else { size * 3 }
     let wide = measure(math.equation(block: false, math.display(it.body))).width
-    if wide > room { set text(size: size * calc.max(room / wide, 0.7)); it } else { it }
+    if wide <= room { return it }
+    // Below 70% it would not be read, so it is reported instead.
+    if room / wide < 0.7 [#metadata(none) <masu-wide-equation>]
+    { set text(size: size * calc.max(room / wide, 0.7)); it }
   })
   show quote.where(block: true): it => block(
-    width: 100%, inset: (left: 1em, y: 0.25em), above: 1.3em, below: 1.3em, stroke: side-rule(luma(185)),
-    { set par(first-line-indent: 0pt); it.body },
+    width: 100%, inset: (left: 1em, y: 0.25em), above: size * t.block-spacing, below: size * t.block-spacing, stroke: side-rule(luma(185)),
+    // Paragraphs are told apart by space, there being no indent here.
+    { set par(first-line-indent: 0pt, spacing: leading + 0.5em); it.body },
   )
-  set bibliography(title: auto)
+  set bibliography(title: if japanese { auto } else { t.references-title })
   show bibliography: set par(first-line-indent: 0pt, justify: false)
   show bibliography: set text(size: 0.92em)
 
@@ -760,7 +812,8 @@
     contents(t)
   } else if toc == "auto" {
     context {
-      let sections = query(heading.where(outlined: true)).filter(h => h.level <= 2).len()
+      let second = body-levels().at(1, default: 2)
+      let sections = query(heading.where(outlined: true)).filter(h => h.level <= second).len()
       if sections >= 6 and counter(page).final().first() >= 4 { contents(t) }
     }
   }

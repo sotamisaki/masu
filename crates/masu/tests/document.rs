@@ -246,7 +246,8 @@ fn title_rules_are_off_unless_asked_for() {
 
 #[test]
 fn wide_formulas_tables_and_every_alert_level_compile_in_columns() {
-    let terms = "\\lambda_1 x_1 + ".repeat(16);
+    // Wide enough to be set smaller, not so wide that it cannot be read.
+    let terms = "\\lambda_1 x_1 + ".repeat(8);
     let alerts: String = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
         .iter()
         .map(|kind| format!("> [!{kind}]\n> text\n\n"))

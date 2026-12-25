@@ -1,5 +1,5 @@
 paper = "a4"
-margin = "25mm"
+margin = "25mm 30mm 27mm"
 font = "Libertinus Serif"
 cjk_font = "Noto Serif JP"
 mono_font = "DejaVu Sans Mono"
@@ -9,3 +9,8 @@ number_equations = true
 table_style = "booktabs"
 accent_color = "#2e4560"
 text_color = "#111111"
+
+# Two columns use the page more fully, as journals do.
+[two_columns]
+margin = "23mm 22mm 25mm"
+font_size = "10pt"

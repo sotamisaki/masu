@@ -490,7 +490,17 @@ impl Emitter<'_> {
                     } else {
                         format!(", caption: {}", self.content(caption))
                     };
-                    let _ = write!(out, "#figure(kind: image{caption}, {image})");
+                    // A drawing much wider than a column would be unreadable
+                    // in one, so it spans them all.
+                    let span = match *source {
+                        FigureSource::Diagram(i)
+                            if self.multicolumn && width.is_empty() && self.diagrams[i].width_pt > 300.0 =>
+                        {
+                            ", placement: auto, scope: \"parent\""
+                        }
+                        _ => "",
+                    };
+                    let _ = write!(out, "#figure(kind: image{span}{caption}, {image})");
                     if let Some(l) = label {
                         let _ = write!(out, " #label({})", string(l));
                     }

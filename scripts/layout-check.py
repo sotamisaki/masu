@@ -9,7 +9,10 @@ Needs `pypdfium2`. The checks:
 - headers of crowded tables: no letter is set over another;
 - tables pushed down a page line by line: no row may vanish or be left alone;
 - two-column documents of growing length: balancing keeps the page count;
-- Japanese text at varying offsets: no line starts or ends where it must not.
+- Japanese text at varying offsets: no line starts or ends where it must not;
+- headings: the highest level used looks like a first level, and the further
+  lines of a wrapped heading start under its first letter;
+- two columns: a wide diagram spans both.
 """
 import re
 import subprocess
@@ -160,8 +163,49 @@ def kinsoku(work):
                     problems.append(f"kinsoku, {theme}: {line[:8]}…{line[-8:]}")
 
 
+def boxes(page, word):
+    """The box of the first letter of the first occurrence of `word`."""
+    text = page.get_textpage()
+    found = text.search(word).get_next()
+    if found is None:
+        sys.exit(f"not found on the page: {word}")
+    return text.get_charbox(found[0])
+
+
+def headings(work):
+    """The look of a heading follows its rank, not its Markdown level."""
+    heights = {}
+    for source in ("#", "##"):
+        markdown = f"---\ntitle: T\n---\n\n{source} Hhh\n\n{source}# Hkk\n\nbody\n"
+        page = build(work, markdown)[0]
+        heights[source] = [round(boxes(page, w)[3] - boxes(page, w)[1], 1) for w in ("Hhh", "Hkk")]
+    if heights["#"] != heights["##"] or heights["#"][0] <= heights["#"][1]:
+        problems.append(f"heading sizes follow the Markdown level: {heights}")
+    long = "Hfirst " + "and more words to fill the line " * 4 + "end"
+    for theme in ("academic", "report", "specification"):
+        page = build(work, f"---\ntitle: T\n---\n\n# {long}\n", "--theme", theme)[0]
+        text = page.get_textpage()
+        content = text.get_text_range()
+        start = content.index("Hfirst")
+        first = text.get_charbox(start)
+        below = [text.get_charbox(i) for i in range(start, len(content)) if not content[i].isspace()]
+        second = [b for b in below if b[1] < first[1] - 8]
+        if not second or abs(min(b[0] for b in second) - first[0]) > 1.5:
+            problems.append(f"wrapped heading does not hang, {theme}")
+
+
+def spanning(work):
+    """A diagram too wide for a column is set across both."""
+    chain = " --> ".join(f"N{i}[Step number {i}]" for i in range(6))
+    markdown = f"---\ncolumns: 2\n---\n\ntext\n\n```mermaid\nflowchart LR\n  {chain}\n```\n\nFigure: Wide. {{#fig:w}}\n"
+    page = build(work, markdown)[0]
+    width = page.get_width()
+    if not (boxes(page, "0")[0] < width * 0.4 and boxes(page, "5")[0] > width * 0.6):
+        problems.append("a wide diagram was held in one column")
+
+
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, fits, headers, balance, kinsoku):
+    for check in (tables, keeping, fits, headers, balance, kinsoku, headings, spanning):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))
