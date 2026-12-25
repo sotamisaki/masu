@@ -29,6 +29,10 @@ env:
   CARGO_TERM_COLOR: always
   # Incremental files only help a second build of the same tree.
   CARGO_INCREMENTAL: "0"
+  # CI compiles the dependencies far more often than it runs them, so they are
+  # optimised less here than on a developer's machine. Release builds are not
+  # affected, and the bytes drawn are the same.
+  DEV_DEPS: profile.dev.package."*".opt-level=1
   # A formal build takes nothing from an earlier run.
   CLEAN: ${{ github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' }}
 
@@ -136,9 +140,9 @@ jobs:
       - run: sh scripts/fetch-fonts.sh
       - run: rustup target add "$TARGET"
       - name: Build tests
-        run: cargo test --workspace --locked --no-run --target "$TARGET"
+        run: cargo test --workspace --locked --no-run --target "$TARGET" --config "$DEV_DEPS"
       - name: Run tests
-        run: cargo test --workspace --locked --no-fail-fast --target "$TARGET"
+        run: cargo test --workspace --locked --no-fail-fast --target "$TARGET" --config "$DEV_DEPS"
       - name: Release build
         if: env.PROFILE == 'release'
         run: cargo build --release --locked -p masu-cli --target "$TARGET"
