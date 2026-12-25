@@ -16,12 +16,18 @@ Example: `fix: keep table notes with their table`
 
 ## Checks
 
+Run all checks before every commit, and commit only when they pass:
+
 ```sh
-sh scripts/fetch-fonts.sh   # once
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
+sh scripts/check.sh
 ```
+
+It must end with `all checks passed`. A failure is fixed, not skipped, and this
+holds for documentation changes too. If a check cannot run, do not commit; say
+what stopped it.
+
+The script runs on one system. After a push, confirm that CI passes on all
+platforms.
 
 ## Principles
 

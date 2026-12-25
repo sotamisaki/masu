@@ -1,12 +1,7 @@
 # Contributing
 
 ```sh
-sh scripts/fetch-fonts.sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-cargo build --release --locked -p masu-cli
-sh scripts/reproducibility.sh "$PWD/target/release/masu" "$PWD/examples" "$PWD/target/repro"
+sh scripts/check.sh   # format, lint, types, licenses, tests, reproducibility, layout
 ```
 
 - A change that alters output bytes (dependencies, themes, emitter) is expected
