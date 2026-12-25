@@ -9,6 +9,7 @@ use crate::{VERSION, diagram, fonts, parse, sandbox, theme, world::MemoryWorld};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use typst::foundations::Repr;
 use typst::foundations::{Bytes, Datetime, Smart};
 use typst::introspection::{Introspector, MetadataElem};
 use typst::layout::{Frame, FrameItem, Point};
@@ -344,26 +345,31 @@ fn balancing_guess(page: &Frame, columns: usize) -> u32 {
     (height - 2.0 * top - used / columns as f64 - GUESS_MARGIN_PT).max(0.0) as u32
 }
 
-/// What laying a document out again must not make worse.
+/// What laying a document out again must not make worse, element by element:
+/// one thing getting better does not make up for another getting worse.
+#[derive(Default)]
 struct Quality {
     pages: usize,
-    /// The size of every image, in no particular order: the same sizes mean the
-    /// same proportions and the same size of the letters inside a diagram.
-    images: Vec<(i64, i64)>,
-    /// How many equations and tables did not fit.
-    misfits: [usize; 3],
+    /// Every image with its size in thousandths of a point, sorted, so that
+    /// rounding is no change and neither is another order on the page.
+    images: Vec<(u128, i64, i64)>,
+    /// What did not fit: the mark left and the element it names.
+    misfits: Vec<(&'static str, String)>,
+    /// Diagrams whose labels print too small, with that size in hundredths.
+    small: BTreeMap<usize, usize>,
 }
 
 impl Quality {
     fn of(document: &typst_layout::PagedDocument) -> Self {
-        fn walk(frame: &Frame, sizes: &mut Vec<(i64, i64)>) {
+        fn walk(frame: &Frame, images: &mut Vec<(u128, i64, i64)>) {
             for (_, item) in frame.items() {
                 match item {
-                    FrameItem::Group(group) => walk(&group.frame, sizes),
-                    // In thousandths of a point, so that rounding is no change.
-                    FrameItem::Image(_, size, _) => {
-                        sizes.push(((size.x.to_pt() * 1000.0) as i64, (size.y.to_pt() * 1000.0) as i64));
-                    }
+                    FrameItem::Group(group) => walk(&group.frame, images),
+                    FrameItem::Image(image, size, _) => images.push((
+                        typst::utils::hash128(image),
+                        (size.x.to_pt() * 1000.0) as i64,
+                        (size.y.to_pt() * 1000.0) as i64,
+                    )),
                     _ => {}
                 }
             }
@@ -373,15 +379,26 @@ impl Quality {
             walk(&page.frame, &mut images);
         }
         images.sort_unstable();
-        let misfits = ["masu-wide-equation", "masu-table-split", "masu-table-wide"]
-            .map(|label| marked(document, label).len());
-        Self { pages: document.pages().len(), images, misfits }
+        let mut misfits = Vec::new();
+        for label in ["masu-wide-equation", "masu-table-split", "masu-table-wide", "masu-code-wrapped"] {
+            misfits.extend(mark_values(document, label).into_iter().map(|v| (label, v)));
+        }
+        misfits.sort_unstable();
+        let small = marked(document, "masu-small-diagram")
+            .into_iter()
+            .flatten()
+            .map(|mark| (mark / 10_000, mark % 10_000))
+            .collect();
+        Self { pages: document.pages().len(), images, misfits, small }
     }
 
     fn no_worse_than(&self, before: &Self) -> bool {
+        // Both lists are sorted: each misfit now must have been one before.
+        let mut old = before.misfits.iter();
         self.pages == before.pages
             && self.images == before.images
-            && self.misfits.iter().zip(before.misfits).all(|(after, before)| *after <= before)
+            && self.misfits.iter().all(|new| old.any(|o| o == new))
+            && self.small.iter().all(|(key, size)| before.small.get(key).is_some_and(|old| old <= size))
     }
 }
 
@@ -396,6 +413,17 @@ fn top_headings(blocks: &[Block]) -> usize {
             _ => 0,
         })
         .sum()
+}
+
+/// What the marks left under `label` carry, written out.
+fn mark_values(document: &typst_layout::PagedDocument, label: &str) -> Vec<String> {
+    document
+        .introspector()
+        .query_labelled()
+        .iter()
+        .filter(|c| c.label().is_some_and(|l| l.resolve().as_str() == label))
+        .filter_map(|c| c.to_packed::<MetadataElem>().map(|m| m.value.repr().to_string()))
+        .collect()
 }
 
 /// The invisible marks the theme left under `label`, each with the number it
@@ -1066,7 +1094,32 @@ mod tests {
             let kept = typeset(files.clone(), Vec::new(), None, "", 1).output.expect("typesets");
             let quality = Quality::of(&kept);
             assert_eq!(quality.pages, 1);
-            assert_eq!(quality.images, [(20_000, 20_000)]);
+            assert_eq!(quality.images.iter().map(|i| (i.1, i.2)).collect::<Vec<_>>(), [(20_000, 20_000)]);
+        }
+    }
+
+    /// Each element is held to what it was: an equal count of misfits or an
+    /// equal set of image sizes is not enough.
+    #[test]
+    fn quality_is_compared_element_by_element() {
+        let before = || Quality {
+            pages: 2,
+            images: vec![(1, 10, 10), (2, 20, 20)],
+            misfits: vec![("masu-table-split", "1".into()), ("masu-wide-equation", "a".into())],
+            small: BTreeMap::from([(0, 700)]),
+        };
+        assert!(before().no_worse_than(&before()));
+        let fewer =
+            Quality { misfits: vec![("masu-wide-equation", "a".into())], small: BTreeMap::new(), ..before() };
+        assert!(fewer.no_worse_than(&before()));
+        for (what, worse) in [
+            ("a page more", Quality { pages: 3, ..before() }),
+            ("two images trading sizes", Quality { images: vec![(1, 20, 20), (2, 10, 10)], ..before() }),
+            ("another equation", Quality { misfits: vec![("masu-wide-equation", "b".into())], ..before() }),
+            ("a smaller label", Quality { small: BTreeMap::from([(0, 690)]), ..before() }),
+            ("another small diagram", Quality { small: BTreeMap::from([(1, 700)]), ..before() }),
+        ] {
+            assert!(!worse.no_worse_than(&before()), "{what}");
         }
     }
 

@@ -1043,7 +1043,7 @@
     let wide = measure(math.equation(block: false, math.display(it.body))).width
     if wide <= room { return it }
     // Below 70% it would not be read, so it is reported instead.
-    if room / wide < 0.7 [#metadata(none) <masu-wide-equation>]
+    if room / wide < 0.7 [#metadata(repr(it.body)) <masu-wide-equation>]
     { set text(size: size * calc.max(room / wide, 0.7)); it }
   })
   show quote.where(block: true): it => block(
