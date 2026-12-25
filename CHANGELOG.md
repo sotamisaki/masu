@@ -32,7 +32,8 @@ included, and marks Japanese emphasis with dots. A front matter key written
 twice is an error.
 
 Diagram labels print near the size of the text, on grounds that hide the line
-under them; those under 7 pt are reported (`diagram-text-too-small`). Endings
+under them; those under 7.5 pt are reported (`diagram-text-too-small`). Lines of
+code too long for their column are marked and reported (`code-line-wrapped`). Endings
 and short reference lists stay whole, a long explanation may break after its
 equation, and an equation of many lines breaks across pages. A table
 that is too wide is fitted step by step or reported (`table-cell-overflow`,
@@ -43,3 +44,7 @@ any theme.
 
 ```` ```mermaid ```` blocks are drawn in-process by merman, with the document's
 fonts. The minimum Rust version is 1.95.
+
+Balancing the last page of a multi-column document takes fewer passes, and
+release packaging, the layout checks and the reproducibility check run their
+work side by side.

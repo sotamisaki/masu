@@ -42,10 +42,10 @@ and a published PDF must equal the fresh one byte for byte.
 
 | Document | SHA-256 |
 |---|---|
-| `academic-english-double-paper` | `4315d0c6fb4beb4115074f1e4f78be36fa5e196a7ec51300cd4085b10d9c60cd` |
-| `academic-english-single-paper` | `8865e79387d6ac4cc214cb820eaef90c49169362e91c387dfca2475cb82b7bab` |
-| `academic-japanese-double-paper` | `b69cc15b39e679bcd5ec16a28ebf9b3e40c699ee032d320f605b91ee7dab50fb` |
-| `academic-japanese-single-paper` | `dc9566d68261c93be865ba16bad095311cdd888c4d3c650cea7c21e6eb3af5d0` |
+| `academic-english-double-paper` | `37efa51beedda7ee1af3f5ddad83e9d085c0aa60587da1b9719449d4aab50e21` |
+| `academic-english-single-paper` | `5ffd194cf3b210a7190be4341975da9de8e8ce7260f2a05ac8796497b1b34e9e` |
+| `academic-japanese-double-paper` | `f79669e867b639c1e30270c1bafd100c90be6f24b0fbf13456c5c51b2ccb1dea` |
+| `academic-japanese-single-paper` | `c3463f41753cbf8c49c105007d3e6d5276b51c371fe256310e1fa6e6f26f485b` |
 | `diagrams-diagrams` | `9cf1c0aa6b45e9d94a5678ab6a5d8fe5efcf636de9b64e82cc8af6b4198f7948` |
 | `features-paper` | `694ac0570a932b6b235d660bc23b312f2884906372bed50d17d8fc4c53ec1380` |
 | `japanese-paper` | `eafe4577dc35e5dc982c142cb6a02945f305cd1ab6bbd3c3b48eeea87dc50d35` |
@@ -53,8 +53,8 @@ and a published PDF must equal the fresh one byte for byte.
 | `report-report` | `9f66165a86543a1cf76dbf737de3f5454038a181f6a996bcbab70af6046045e8` |
 | `specification-spec` | `fef299c13615f5bfb951bd60496153b4fe4444aeee517f041d538aa059649516` |
 | `stress-bibliography-bibliography` | `fdb856b0f8e21c29cc2712e039ec7cfb8e3b22a322244d1418722661578bfbea` |
-| `stress-columns-columns` | `6290670000ec2046c7a04291b0c70a4711aa312af3b436cf93b7fddc49f28612` |
-| `stress-diagrams-diagrams` | `93000d6b9922d8d42651bef09b722fa6768ffca7561aeb5201266bad1fbea856` |
+| `stress-columns-columns` | `19bc9f3723b4c7662b050099127f877cf3e504bdb0afb6c284a9229504c6bae6` |
+| `stress-diagrams-diagrams` | `c228d1310202fc8a2bfaa9f439533efe07f4cbb9844d958ae921afe56605a9f9` |
 | `stress-equations-equations` | `486f7fae6576a549c494f374419b090d146445e90b303e2cd6a0689481cec42d` |
 | `stress-long-table-long-table` | `470b8e33e178dbfe2f68bc742cf9924554eca554d4b9b219a2df9c536dbffa98` |
 | `stress-long-title-long-title` | `37debaaf4d965cb6f39bb6cc00cc47e337ce6e6cff9d4149d3b5a3ab464a95c4` |
@@ -82,7 +82,8 @@ and a published PDF must equal the fresh one byte for byte.
 | `title-rules-ruled--minimal` | `497c77830052cc57d0c50267b9f0da723a70b9b69d0cbd68419001fabb435b35` |
 | `title-rules-ruled--specification` | `9ede67f08f8b0d2617280460c4c14e48147f8ed3344c2c52ce33a7dd3cd05c26` |
 
-These were measured natively on macOS arm64. CI runs the same script on all six
-targets and fails if a hash differs between them; it has not yet run on this
-version of the layout. Measurements of the earlier layout under Rosetta 2 and in
-Linux containers no longer apply and have not been repeated.
+These were measured natively on macOS arm64 with the development build, which
+writes the same bytes as the release build for these documents. CI runs the same
+script on all six targets and fails if a hash differs between them; it has not
+yet run on this version of the layout. Measurements of the earlier layout under
+Rosetta 2 and in Linux containers no longer apply and have not been repeated.

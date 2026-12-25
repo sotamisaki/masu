@@ -117,8 +117,9 @@ that figure, less 0.005 pt for rounding: 7.49 pt is reported and 7.50 is not.
   about three and a half lines it stays with the equation; a longer one may
   break, and the equations stay with its start.
 - A second layout, to move a short last section or to balance the last page, is
-  taken only if it has the same pages, every image at the same size, and no more
-  equations or tables that do not fit.
+  taken only if it has the same pages, the same images at the same sizes, no
+  equation, table or line of code that newly does not fit, and no diagram with
+  smaller labels than before. Elements are compared one by one.
 
 ## Not adopted
 
@@ -149,16 +150,10 @@ margins. They receive the shared fixes only.
 
 Things that are not split can leave a column short. Space under the columns of
 the Japanese two-column sample, measured from the lowest line of the document:
-
-| Page | Before | After |
-|---|---|---|
-| 1, right | 173 pt | 9 pt |
-| 2, right | 13 pt | 121 pt |
-| 4, right | 124 pt | 125 pt |
-
-The first page gained from letting a long explanation break. On the second, the
-listing that now follows is nine lines and is not split, so the sentence that
-introduces it ends its page. The last appendix stays whole on the final page.
+9 pt under the right column of page 1, 88 pt on page 2, where the listing that
+follows is not split, and 125 pt on page 4, where the last appendix does not fit.
+That appendix stays whole on page 5 with its columns balanced: splitting it, or
+setting the text tighter to save the page, would be worse.
 
 A sentence that introduces a block is held to it when it ends in a colon, runs
 into an equation or refers to the figure or table. One that ends in a full stop
