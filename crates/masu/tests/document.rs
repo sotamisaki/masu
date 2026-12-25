@@ -330,3 +330,44 @@ fn invalid_settings_are_usage_errors() {
         assert!(run(&format!("---\n{fm}\n---\nx\n")).is_err(), "{fm}");
     }
 }
+
+/// What `scripts/reproducibility.sh` relies on: the theme a document declares
+/// is the theme the manifest records, however the line is written.
+#[test]
+fn the_declared_theme_is_read_however_it_is_written() {
+    for (front, theme) in [
+        ("theme: report", "report"),
+        ("theme: 'report'", "report"),
+        ("theme: \"report\"", "report"),
+        ("theme: report # the default is academic", "report"),
+        ("title: 'theme: minimal'", "academic"),
+        ("subtitle: |\n  theme: minimal\ntheme: report", "report"),
+        ("title: T", "academic"),
+        ("", "academic"),
+    ] {
+        for markdown in [
+            format!("---\n{front}\n---\n\nx\n"),
+            format!("\u{feff}---\n{front}\n---\n\nx\n"),
+            format!("---\r\n{}\r\n---\r\n\r\nx\r\n", front.replace('\n', "\r\n")),
+        ] {
+            assert_eq!(ok(&markdown).manifest.theme.name, theme, "{markdown:?}");
+        }
+    }
+    assert_eq!(ok("x\n").manifest.theme.name, "academic");
+    assert_eq!(ok("---\n---\n\nx\n").manifest.theme.name, "academic");
+}
+
+#[test]
+fn front_matter_that_cannot_be_read_is_an_error() {
+    for front in ["theme: [", "theme: report\ntheme: minimal", "- theme: report", "meta:\n  theme: report: x"]
+    {
+        fails(&format!("---\n{front}\n---\n\nx\n"), "invalid-front-matter");
+    }
+}
+
+#[test]
+fn a_theme_nested_under_another_key_is_not_the_theme() {
+    let out = ok("---\nmeta:\n  theme: report\n---\n\nx\n");
+    assert_eq!(out.manifest.theme.name, "academic");
+    assert!(!out.warnings.is_empty(), "the unknown key is reported");
+}

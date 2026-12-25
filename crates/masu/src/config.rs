@@ -321,10 +321,17 @@ pub fn front_matter(text: &str, file: &str, warnings: &mut Vec<Diagnostic>) -> R
     if !closed || yaml.trim().is_empty() {
         return Ok(Settings::default());
     }
-    let value: serde_json::Value = serde_norway::from_str(&yaml).map_err(|e| {
-        let line = e.location().map_or(0, |l| l.line() + 1);
-        Error::new(ErrorKind::Usage, Diagnostic::error("invalid-front-matter", e.to_string()).at(file, line))
-    })?;
+    // A YAML value refuses a key that is written twice; a JSON one would keep
+    // the last and drop the first without a word.
+    let value: serde_json::Value = serde_norway::from_str::<serde_norway::Value>(&yaml)
+        .and_then(|_| serde_norway::from_str(&yaml))
+        .map_err(|e| {
+            let line = e.location().map_or(0, |l| l.line() + 1);
+            Error::new(
+                ErrorKind::Usage,
+                Diagnostic::error("invalid-front-matter", e.to_string()).at(file, line),
+            )
+        })?;
     let serde_json::Value::Object(map) = value else {
         return Err(Error::new(
             ErrorKind::Usage,
