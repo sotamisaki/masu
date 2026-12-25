@@ -6,7 +6,7 @@ Masu compiles Markdown into PDF for papers, technical reports, white papers and
 specifications, in English and Japanese. It is one executable, made for people
 and AI agents alike.
 
-![Pages made by Masu: a paper, a two-column Japanese note, a document with a Mermaid diagram and a specification](docs/assets/preview.png)
+![Pages made by Masu: a paper with math, a title between rules, a report with a Mermaid diagram and a specification](docs/assets/preview.png)
 
 > **Status: 0.1.0, not published yet.** There is no release or registry package.
 > Build from source as described under [Installation](#installation).
