@@ -473,6 +473,7 @@ fn compile_inner(request: &Request) -> Result<Output> {
         return Err(Error { kind: ErrorKind::Document, diagnostics: all });
     }
     let document = parsed.document;
+    let diagram_sources = &document.diagrams;
 
     // --- generate Typst -------------------------------------------------
     let language = s.language.clone().unwrap_or_else(|| "en".into());
@@ -694,7 +695,9 @@ fn compile_inner(request: &Request) -> Result<Output> {
     let main = emit_main(BTreeSet::new());
 
     let mut drawn: Vec<&str> = vec![&main, &config_typ, &bib_text];
-    drawn.extend(diagrams.iter().map(|d| d.svg.as_str()));
+    drawn.extend(
+        diagrams.iter().flat_map(|d| std::iter::once(&d.drawing).chain(&d.narrow)).map(|d| d.svg.as_str()),
+    );
     check_glyphs(&drawn, &font_files)?;
 
     files.insert("/main.typ".into(), Bytes::from_string(main.clone()));
@@ -708,7 +711,10 @@ fn compile_inner(request: &Request) -> Result<Output> {
     }
 
     for (i, d) in diagrams.iter().enumerate() {
-        files.insert(format!("/diagrams/{i}.svg"), Bytes::from_string(d.svg.clone()));
+        files.insert(format!("/diagrams/{i}.svg"), Bytes::from_string(d.drawing.svg.clone()));
+        if let Some(n) = &d.narrow {
+            files.insert(format!("/diagrams/{i}-narrow.svg"), Bytes::from_string(n.svg.clone()));
+        }
     }
 
     // --- typeset --------------------------------------------------------
@@ -729,8 +735,8 @@ fn compile_inner(request: &Request) -> Result<Output> {
         files.insert("/main.typ".into(), Bytes::from_string(main));
         result = typeset(files, fonts_list, timestamp, &config_typ, balance);
     }
-    if let Ok(document) = &result.output {
-        let count = |label| marked(document, label).len();
+    if let Ok(typeset) = &result.output {
+        let count = |label| marked(typeset, label).len();
         let wide = count("masu-wide-equation");
         if wide > 0 {
             warnings.push(
@@ -739,6 +745,22 @@ fn compile_inner(request: &Request) -> Result<Output> {
                     format!("{wide} equation(s) do not fit the line even at 70% of the text size"),
                 )
                 .hint("break them with `aligned` or `split`, or use fewer columns"),
+            );
+        }
+        for mark in marked(typeset, "masu-small-diagram").into_iter().flatten() {
+            let (index, hundredths) = (mark / 10_000, mark % 10_000);
+            let Some(source) = diagram_sources.get(index) else { continue };
+            warnings.push(
+                Diagnostic::warning(
+                    "diagram-text-too-small",
+                    format!(
+                        "labels of diagram {} print at {:.1}pt, under 7pt",
+                        index + 1,
+                        hundredths as f64 / 100.0
+                    ),
+                )
+                .at(&file_name, source.line)
+                .hint("split the diagram, shorten its labels, draw it top-down, or give it a caption so it can span the columns"),
             );
         }
         let split = count("masu-table-split");

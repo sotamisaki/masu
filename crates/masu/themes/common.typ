@@ -102,10 +102,25 @@
 #let figure-image(path, alt: none, width: auto) = image(path, alt: alt, width: width)
 
 // A drawn diagram: labels print at their intended size, and the whole is
-// scaled down only as far as the column or the page requires.
-#let diagram-image(path, alt: none, natural: 0pt, ratio: 1, width: auto) = {
+// scaled down only as far as the column or the page requires. Where that would
+// bring the labels under 8pt, the narrower drawing is used if it helps; under
+// 7pt the build says so. A width the author gave is left alone.
+#let diagram-image(path, alt: none, natural: 0pt, ratio: 1, label: 9pt, key: 0, narrow: none, width: auto) = {
   if width != auto { return image(path, alt: alt, width: width) }
-  layout(size => image(path, alt: alt, width: calc.min(natural, size.width, size.height * 0.8 / ratio)))
+  layout(size => {
+    let fitted((path, natural, ratio)) = {
+      let width = calc.min(natural, size.width, size.height * 0.8 / ratio)
+      (path: path, width: width, label: label * (width / natural))
+    }
+    let chosen = fitted((path, natural, ratio))
+    if chosen.label < 8pt and narrow != none {
+      let other = fitted(narrow)
+      if other.label > chosen.label * 1.05 { chosen = other }
+    }
+    // The diagram and the size in hundredths of a point, in one number.
+    if chosen.label < 6.95pt [#metadata(key * 10000 + int(calc.round(chosen.label.pt() * 100))) <masu-small-diagram>]
+    image(chosen.path, alt: alt, width: chosen.width)
+  })
 }
 
 #let thematic-break() = block(

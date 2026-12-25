@@ -11,6 +11,7 @@ use merman::{
     MermaidConfig, MermaidEngine, OperationControl, RenderOutput, RenderRequest, Renderer,
     SourcePresentationConfig, SvgRequest,
 };
+use std::fmt::Write;
 use typst::text::{Font, FontStyle};
 
 /// Mermaid's own default limit on the length of one diagram.
@@ -19,6 +20,9 @@ pub const MAX_DIAGRAMS: usize = 200;
 
 /// Label size inside the diagram, in SVG units.
 const LABEL_PX: f64 = 14.0;
+/// Flowcharts take larger units, so that their fixed gaps and frames are
+/// smaller beside the words.
+const FLOW_LABEL_PX: f64 = 16.0;
 /// Printed label size relative to the body text.
 const LABEL_SCALE: f64 = 0.9;
 
@@ -31,11 +35,33 @@ pub struct Style<'a> {
 }
 
 pub struct Rendered {
+    pub drawing: Drawing,
+    /// A flowchart drawn once more with tighter spacing and wrapped labels,
+    /// for a place where the first would print its labels too small.
+    pub narrow: Option<Drawing>,
+    /// Size the labels print at when the drawing is not scaled down.
+    pub label_pt: f64,
+}
+
+pub struct Drawing {
     pub svg: String,
     /// Width at which labels print at their intended size, in points.
     pub width_pt: f64,
     /// Height divided by width.
     pub ratio: f64,
+}
+
+/// Whether the diagram is a flowchart, the one kind whose spacing is ours to set.
+fn is_flowchart(source: &str) -> bool {
+    let mut lines = source.lines().map(str::trim).peekable();
+    if lines.peek() == Some(&"---") {
+        lines.next();
+        lines.by_ref().find(|l| *l == "---");
+    }
+    lines
+        .find(|l| !l.is_empty() && !l.starts_with("%%"))
+        .and_then(|l| l.split([' ', ';']).next())
+        .is_some_and(|kind| matches!(kind, "flowchart" | "graph" | "flowchart-elk"))
 }
 
 /// What a diagram asks for that cannot be drawn offline.
@@ -144,6 +170,44 @@ impl Measure {
         out
     }
 
+    /// The words of a message in a sequence diagram may stand on a lifeline:
+    /// those of a message to itself always do, and those of a long one often.
+    /// A white ground behind each keeps the line out of the letters.
+    fn ground_messages(&self, svg: &str) -> String {
+        let attribute = |tag: &str, name: &str| {
+            let value = &tag[tag.find(&format!(" {name}=\""))? + name.len() + 3..];
+            value[..value.find('"')?].parse::<f64>().ok()
+        };
+        let mut out = String::with_capacity(svg.len());
+        let mut rest = svg;
+        while let Some(start) = rest.find("<text ") {
+            let (before, text) = rest.split_at(start);
+            out.push_str(before);
+            let tag = &text[..text.find('>').map_or(text.len(), |i| i + 1)];
+            let words = text[tag.len()..].split('<').next().unwrap_or("");
+            if let (true, false, Some(x), Some(y)) = (
+                tag.contains("class=\"messageText\""),
+                words.is_empty(),
+                attribute(tag, "x"),
+                attribute(tag, "y"),
+            ) {
+                // Messages are set at 16 units, one line to an element.
+                let (size, height) = (16.0, 18.0);
+                let width = self.width(words, size, false) + 4.0;
+                let _ = write!(
+                    out,
+                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{width:.2}\" height=\"{height}\" fill=\"#ffffff\" stroke=\"none\"/>",
+                    x - width / 2.0,
+                    y + size - height / 2.0,
+                );
+            }
+            out.push_str(tag);
+            rest = &text[tag.len()..];
+        }
+        out.push_str(rest);
+        out
+    }
+
     fn width(&self, text: &str, size: f64, bold: bool) -> f64 {
         let weight = if bold { 700 } else { 400 };
         let mut em = 0.0;
@@ -165,13 +229,13 @@ impl Measure {
 
 /// Greyscale, thin frames and dark connectors, in line with the figure guidance
 /// in docs/themes.md.
-fn config(style: &Style) -> MermaidConfig {
+fn config(style: &Style, px: f64, narrow: bool) -> MermaidConfig {
     let family = format!("\"{}\", \"{}\"", style.families[0], style.families[1]);
     let text = style.text_color;
     let (fill, soft, frame, line, ground) = ("#f4f4f4", "#fafafa", "#8c8c8c", "#555555", "#ffffff");
     let mut vars = serde_json::json!({
         "fontFamily": family,
-        "fontSize": format!("{LABEL_PX}px"),
+        "fontSize": format!("{px}px"),
         "background": ground,
         "primaryColor": fill,
         "primaryTextColor": text,
@@ -249,8 +313,20 @@ fn config(style: &Style) -> MermaidConfig {
         "fontFamily": family,
         "themeVariables": vars,
         "htmlLabels": false,
-        // Wide enough that short Japanese labels are not broken mid-word.
-        "flowchart": { "htmlLabels": false, "wrappingWidth": 240 },
+        // Every unit of empty space makes the labels print smaller once the
+        // chart is fitted to the page, so boxes take the width of their text
+        // and stand closer than in a browser.
+        "flowchart": {
+            "htmlLabels": false,
+            // Wide enough that short Japanese labels are not broken mid-word;
+            // the narrow drawing still holds seven characters.
+            "wrappingWidth": if narrow { 112 } else { 270 },
+            "minNodeWidth": 0,
+            "padding": if narrow { 4 } else { 6 },
+            "nodeSpacing": 24,
+            "rankSpacing": if narrow { 32 } else { 40 },
+            "diagramPadding": 2,
+        },
         // A chart narrow enough that its labels survive fitting the page.
         "gantt": {
             "useWidth": 640,
@@ -274,14 +350,57 @@ fn view_box(svg: &str) -> Option<(f64, f64)> {
     (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h))
 }
 
+/// Mermaid lays a half transparent ground under the label of a line, so that
+/// the line shows through the words. On paper the ground has to hide it.
+fn mask_labels(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    for rule in svg.split_inclusive('}') {
+        let ground = rule.contains("edgeLabel") || rule.contains("relationshipLabelBox");
+        match rule.find("opacity:0.").filter(|_| ground) {
+            Some(at) => {
+                let value = &rule[at + "opacity:".len()..];
+                let end = value.find([';', '}']).unwrap_or(value.len());
+                out.push_str(&rule[..at]);
+                out.push_str("opacity:1");
+                out.push_str(&value[end..]);
+            }
+            None => out.push_str(rule),
+        }
+    }
+    out
+}
+
 /// Draws one diagram. `index` keeps element ids apart between diagrams.
 pub fn render(source: &str, index: usize, style: &Style, files: &[FontFile]) -> Result<Rendered, String> {
+    let flowchart = is_flowchart(source);
+    let px = if flowchart { FLOW_LABEL_PX } else { LABEL_PX };
+    let label_pt = style.body_pt * LABEL_SCALE;
+    let drawing = draw(source, index, style, files, px, false)?;
+    // Only worth keeping when it is clearly narrower.
+    let narrow = if flowchart {
+        let tight = draw(source, index, style, files, px, true)?;
+        (tight.width_pt < drawing.width_pt * 0.93).then_some(tight)
+    } else {
+        None
+    };
+    Ok(Rendered { drawing, narrow, label_pt })
+}
+
+fn draw(
+    source: &str,
+    index: usize,
+    style: &Style,
+    files: &[FontFile],
+    px: f64,
+    narrow: bool,
+) -> Result<Drawing, String> {
     let measure = std::sync::Arc::new(Measure {
         fonts: files.iter().flat_map(|f| f.fonts.clone()).collect(),
         families: style.families.map(str::to_string),
     });
     let measurer = measure.clone();
-    let engine = MermaidEngine::new().with_site_config(SourcePresentationConfig::from_config(config(style)));
+    let engine = MermaidEngine::new()
+        .with_site_config(SourcePresentationConfig::from_config(config(style, px, narrow)));
     let renderer = Renderer::new().with_presentation_engine(engine);
     let mut request = SvgRequest::default();
     request.environment = request.environment.with_line_width_measurer(move |text, text_style| {
@@ -300,18 +419,36 @@ pub fn render(source: &str, index: usize, style: &Style, files: &[FontFile]) -> 
     let RenderOutput::Svg(Some(svg)) = output else {
         return Err("no Mermaid diagram type was recognised".into());
     };
-    let svg = measure.assign_cjk(svg.svg());
+    let svg = measure.assign_cjk(&measure.ground_messages(&mask_labels(svg.svg())));
     if svg.contains("<image") {
         return Err("the diagram embeds an image, which is not supported".into());
     }
     let (w, h) = view_box(&svg).ok_or("the diagram has no size")?;
-    let pt_per_unit = style.body_pt * LABEL_SCALE / LABEL_PX;
-    Ok(Rendered { svg, width_pt: w * pt_per_unit, ratio: h / w })
+    let pt_per_unit = style.body_pt * LABEL_SCALE / px;
+    Ok(Drawing { svg, width_pt: w * pt_per_unit, ratio: h / w })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::unsupported_feature;
+    use super::{is_flowchart, mask_labels, unsupported_feature};
+
+    #[test]
+    fn flowcharts_are_told_from_other_diagrams() {
+        assert!(is_flowchart("%% note\n\nflowchart LR\n a-->b"));
+        assert!(is_flowchart("---\ntitle: T\n---\ngraph TD;\n a-->b"));
+        assert!(!is_flowchart("sequenceDiagram\n a->>b: graph"));
+    }
+
+    #[test]
+    fn grounds_under_line_labels_are_opaque() {
+        let css = "#d .edgeLabel rect{opacity:0.5;fill:#fff;}#d .box{opacity:0.5;}\
+                   #d .relationshipLabelBox{fill:#fff;opacity:0.7}";
+        assert_eq!(
+            mask_labels(css),
+            "#d .edgeLabel rect{opacity:1;fill:#fff;}#d .box{opacity:0.5;}\
+             #d .relationshipLabelBox{fill:#fff;opacity:1}"
+        );
+    }
 
     #[test]
     fn features_that_would_be_lost_are_refused() {

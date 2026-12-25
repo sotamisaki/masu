@@ -517,12 +517,21 @@ impl Emitter<'_> {
                     }
                     FigureSource::Diagram(index) => {
                         let d = &self.diagrams[index];
+                        let narrow = d.narrow.as_ref().map_or(String::new(), |n| {
+                            format!(
+                                ", narrow: ({}, {:.2}pt, {:.4})",
+                                string(&format!("/diagrams/{index}-narrow.svg")),
+                                n.width_pt,
+                                n.ratio,
+                            )
+                        });
                         format!(
-                            "diagram-image({}, alt: {}, natural: {:.2}pt, ratio: {:.4}{width})",
+                            "diagram-image({}, alt: {}, natural: {:.2}pt, ratio: {:.4}, label: {:.2}pt, key: {index}{narrow}{width})",
                             string(&format!("/diagrams/{index}.svg")),
                             string(alt),
-                            d.width_pt,
-                            d.ratio,
+                            d.drawing.width_pt,
+                            d.drawing.ratio,
+                            d.label_pt,
                         )
                     }
                 };
@@ -538,7 +547,9 @@ impl Emitter<'_> {
                     // in one, so it spans them all.
                     let span = match *source {
                         FigureSource::Diagram(i)
-                            if self.multicolumn && width.is_empty() && self.diagrams[i].width_pt > 300.0 =>
+                            if self.multicolumn
+                                && width.is_empty()
+                                && self.diagrams[i].drawing.width_pt > 260.0 =>
                         {
                             ", placement: auto, scope: \"parent\""
                         }
