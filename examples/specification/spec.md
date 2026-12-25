@@ -3,6 +3,7 @@ title: "Example Wire Protocol"
 subtitle: "Version 0.1 (example document)"
 authors: "Example Working Group"
 date: "2026-03-01"
+theme: specification
 ---
 
 # Scope

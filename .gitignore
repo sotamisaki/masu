@@ -8,6 +8,7 @@ packages/python/bin/
 packages/javascript/platforms/*/bin/
 *.pdf
 # Rendered samples kept in the repository
-!examples/title-rules/*.pdf
+!examples/**/*.pdf
+examples/stress/**/*.pdf
 *.pdf.manifest.json
 .DS_Store
