@@ -83,7 +83,8 @@ The `academic` theme's page depends on the number of columns, unless you set
 | Columns | `margin` | `font_size` |
 |---|---|---|
 | 1 | `25mm 30mm 27mm` | `10.5pt` |
-| 2 or 3 | `23mm 22mm 25mm` | `10pt` |
+| 2 | `23mm 22mm 25mm` | `10pt` |
+| 3 | `20mm 15mm 22mm` | `9pt` |
 
 `{section}` is the number and title of the first top-level section starting on
 the page, or else of the one continuing onto it.

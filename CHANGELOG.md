@@ -23,6 +23,12 @@ columns do not split short Japanese phrases where there is room, wide captioned
 diagrams span both columns, and an equation too wide to be shrunk is reported
 (`equation-too-wide`). The reasons are in [docs/typography.md](docs/typography.md).
 
+English titles break between phrases, heading depth follows the outline rather
+than the count of `#`, only an opening heading can become the title, short
+affiliations share a line, and three columns have their own defaults. A table
+that is too wide is fitted step by step or reported (`table-cell-overflow`,
+`table-too-wide`) instead of running off the page.
+
 `title_rule` (`none`, `ruled`, `top`, `bottom`) sets the title between rules in
 any theme.
 

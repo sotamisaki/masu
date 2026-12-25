@@ -6,12 +6,12 @@ Masu compiles Markdown into PDF for papers, technical reports, white papers and
 specifications, in English and Japanese. It is one executable, made for people
 and AI agents alike.
 
-![Pages made by Masu: a paper with math, a title between rules, a report with a Mermaid diagram and a specification](docs/assets/preview.png)
+![Pages made by Masu: a paper with math, a title between rules, a report and a specification](docs/assets/preview.png)
 
 > **Status: 0.1.0, not published yet.** There is no release or registry package.
 > Build from source as described under [Installation](#installation).
 
-**Contents:** [Features](#features) · [Installation](#installation) ·
+**Contents:** [Features](#features) · [Samples](#samples) · [Installation](#installation) ·
 [Quick start](#quick-start) · [Writing](#writing) · [Usage](#usage) ·
 [Automation and AI agents](#automation-and-ai-agents) ·
 [Reproducibility](#reproducibility) · [Limitations](#limitations) ·
@@ -42,6 +42,31 @@ rebuild byte for byte. Choose something else if you need:
 | HTML, Word or EPUB output | Pandoc or Quarto |
 | Code that runs while the document is built | Quarto |
 | Full programmatic control of the layout | Typst |
+
+## Samples
+
+Each page below is drawn from the PDF beside its source, built with the current
+code. The names, data and references in them are invented.
+
+<table>
+<tr>
+<td width="33%" valign="top"><a href="examples/academic/english-single/paper.pdf"><img src="docs/assets/examples/academic-english-single.png" alt="First page of the Academic, English sample"></a><br>Academic, English: <a href="examples/academic/english-single/paper.pdf">PDF</a> · <a href="examples/academic/english-single/paper.md">Markdown</a></td>
+<td width="33%" valign="top"><a href="examples/academic/english-double/paper.pdf"><img src="docs/assets/examples/academic-english-double.png" alt="First page of the Academic, English, two columns sample"></a><br>Academic, English, two columns: <a href="examples/academic/english-double/paper.pdf">PDF</a> · <a href="examples/academic/english-double/paper.md">Markdown</a></td>
+<td width="33%" valign="top"><a href="examples/academic/japanese-single/paper.pdf"><img src="docs/assets/examples/academic-japanese-single.png" alt="First page of the Academic, Japanese sample"></a><br>Academic, Japanese: <a href="examples/academic/japanese-single/paper.pdf">PDF</a> · <a href="examples/academic/japanese-single/paper.md">Markdown</a></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="examples/academic/japanese-double/paper.pdf"><img src="docs/assets/examples/academic-japanese-double.png" alt="First page of the Academic, Japanese, two columns sample"></a><br>Academic, Japanese, two columns: <a href="examples/academic/japanese-double/paper.pdf">PDF</a> · <a href="examples/academic/japanese-double/paper.md">Markdown</a></td>
+<td width="33%" valign="top"><a href="examples/report/report.pdf"><img src="docs/assets/examples/report.png" alt="First page of the Report sample"></a><br>Report: <a href="examples/report/report.pdf">PDF</a> · <a href="examples/report/report.md">Markdown</a></td>
+<td width="33%" valign="top"><a href="examples/minimal/essay.pdf"><img src="docs/assets/examples/minimal.png" alt="First page of the Minimal sample"></a><br>Minimal: <a href="examples/minimal/essay.pdf">PDF</a> · <a href="examples/minimal/essay.md">Markdown</a></td>
+</tr>
+<tr>
+<td width="33%" valign="top"><a href="examples/specification/spec.pdf"><img src="docs/assets/examples/specification.png" alt="First page of the Specification sample"></a><br>Specification: <a href="examples/specification/spec.pdf">PDF</a> · <a href="examples/specification/spec.md">Markdown</a></td>
+<td width="33%" valign="top"><a href="examples/features/paper.pdf"><img src="docs/assets/examples/features.png" alt="First page of the Features sample"></a><br>Features: <a href="examples/features/paper.pdf">PDF</a> · <a href="examples/features/paper.md">Markdown</a></td>
+<td width="33%" valign="top"><a href="examples/diagrams/diagrams.pdf"><img src="docs/assets/examples/diagrams.png" alt="First page of the Diagrams sample"></a><br>Diagrams: <a href="examples/diagrams/diagrams.pdf">PDF</a> · <a href="examples/diagrams/diagrams.md">Markdown</a></td>
+</tr>
+</table>
+
+`sh scripts/examples.sh <masu>` rebuilds the PDFs.
 
 ## Installation
 

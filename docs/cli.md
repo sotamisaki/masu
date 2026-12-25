@@ -66,4 +66,5 @@ Errors: `missing-reference`, `duplicate-label`, `invalid-label`,
 `invalid-theme`, `invalid-config`, `invalid-front-matter`, `invalid-setting`,
 `typesetting`, `internal`. Warnings include `missing-footnote`,
 `unused-footnote`, `unknown-field`, `unsupported-option`, `invalid-orcid`,
-`invalid-doi`, `unknown-attribute`.
+`invalid-doi`, `unknown-attribute`, `equation-too-wide`,
+`table-cell-overflow`, `table-too-wide`.

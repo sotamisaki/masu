@@ -35,32 +35,48 @@ differences alone do not fail verification.
 
 ## Measurements
 
-Masu 0.1.0, 2026-12-25. `scripts/reproducibility.sh` builds every example three
-times, checks each with `verify --rebuild` and prints these hashes.
+Masu 0.1.0, 2026-12-25. `scripts/reproducibility.sh` builds every example as its
+front matter asks, and a few with each built-in theme (`document--theme`). Each is built
+three times and rebuilt by `verify`; the manifest must name the expected theme,
+and a published PDF must equal the fresh one byte for byte.
 
 | Document | SHA-256 |
 |---|---|
-| `academic-english-double-paper` | `11ed64c0c1be19543060de7ed3292aea6e516ece0376b02113a599e537944d29` |
-| `academic-english-single-paper` | `332a40745e4114992d9a63556025511948bfeb56606fc3062023a73e61ea69c1` |
-| `academic-japanese-double-paper` | `68c48fa6a3b4b47eb73fc3716790962d224889ea3576b0452e36f32ff3d69ba5` |
-| `academic-japanese-single-paper` | `0a0c5b0346d396f8b5e5b09e070e5483eb54c93ed7c9bb4209bc0f51af73e45b` |
+| `academic-english-double-paper` | `c3e176e5fae68e1ed620982a87f8c3bfd6b62a8d1b6fd796e0e9a968396f13f6` |
+| `academic-english-single-paper` | `ae179e90519b75ff37a4658e4aa23251c69c5a4a1b02197f5f6136cf6ecf9d50` |
+| `academic-japanese-double-paper` | `924f5a4101d28bb76d963c9339a561330ce0ecd8fdb775d665f84cac33edb3ac` |
+| `academic-japanese-single-paper` | `51cb7c03f40f9e36852ff3e1dd427868095478c718e78a74d9c94e08dc222b68` |
 | `diagrams-diagrams` | `9c648a7322c44cadadc11b33f212c4c7b1b826c3c1c9241780eb41cb28169932` |
-| `features-paper` | `da5d9b288c9f9b3572c4087531a154f9fb22c86064c2e19d458eb88885a2c697` |
+| `features-paper` | `694ac0570a932b6b235d660bc23b312f2884906372bed50d17d8fc4c53ec1380` |
 | `japanese-paper` | `f9c55c2b76c2fd01a7c103f99e0bde29aed04c0c390a35302fe2970dc0713f06` |
+| `minimal-essay` | `b62270b39c467b1378d6d1a0eb47db517b6958e9129b7bee077b322b2fcb2c6a` |
+| `report-report` | `2a7c64357def83101cc88bc75701929d6d87fbf5038a966958f82dae83bb4f74` |
 | `specification-spec` | `fef299c13615f5bfb951bd60496153b4fe4444aeee517f041d538aa059649516` |
 | `stress-bibliography-bibliography` | `3c7ebf56244c80ba52af6d269161bf3869b983d546e523be8e8172447e84111f` |
 | `stress-equations-equations` | `486f7fae6576a549c494f374419b090d146445e90b303e2cd6a0689481cec42d` |
 | `stress-long-table-long-table` | `470b8e33e178dbfe2f68bc742cf9924554eca554d4b9b219a2df9c536dbffa98` |
-| `stress-long-title-long-title` | `c230bc0e892cf98b62a8a963f727bbb20b6a5ae07b8749cefcf213f760b99ed7` |
+| `stress-long-title-long-title` | `573e448ec7ee2e7bfb4669450f30acde1e8373224734c9d3299d37beafb2c14a` |
 | `stress-page-breaks-page-breaks` | `bb5da25b7ac294a057d39c5ca423ef6b26fe830cd64eca54702bfffd157d2632` |
-| `title-rules-bottom` | `abe7f617f57233de4f5dc4a9a46da3770f93aa478c9a9f213857888b1bc36b87` |
-| `title-rules-japanese` | `1d080778f3fc30247ed8185ed1fe84197cc3b57a14c97ba3bbe02593d0a65c55` |
-| `title-rules-none` | `749a08bb32b45a118198cc07a52fdacd1a618704c0ada79ac6d2f882954a3c5a` |
-| `title-rules-ruled` | `13cdf89f50fdf66771f65e3f7a8eab31b3325b7cc9b756aae16fb056124284d2` |
-| `title-rules-top` | `a6094df6cede6661387d90e5bd15aab2bd6abc500212f57cf4943c42a018a97d` |
+| `title-rules-bottom` | `11ec463f12dd4c5145b046998fbda60642656c0ea45781dcf5b5fb7c85701a80` |
+| `title-rules-japanese` | `fe70df676c10b66a3688604c10b79397f3bcd4a00a3604abde39c35555de3ba6` |
+| `title-rules-none` | `a0076e1d839dfc5247216bc1a0299320bc5566b5d24080741027a64a8e3aabe2` |
+| `title-rules-ruled` | `4e52bf6623798d15f4940678de504bb49628a02ad1ed50182495fdcdab4cd598` |
+| `title-rules-top` | `1b7a093bd82ad6cf236311c79851c9ccf75b49eef3b8b138206b4a506d36856a` |
 | `typography-fonts-fonts` | `2c11dab396a544e62cc1db14fa64b8e1ceea0b03535f42d899b5232fc53816b6` |
-| `typography-headings-headings` | `8403505a238a2c414cff04aeccdca69aa01c33f7600483f2bc38f06d66e8ee62` |
+| `typography-headings-headings` | `83961db1d274bc302aea52a822fad88a197d5af4b6d00b1cd1b38e93fdbe81b3` |
 | `typography-spacing-spacing` | `1448ecc3c8b1fe0542e34c26ec07fb018773c5a8716d8f526b2f42138edcb67b` |
+| `features-paper--academic` | `694ac0570a932b6b235d660bc23b312f2884906372bed50d17d8fc4c53ec1380` |
+| `features-paper--report` | `1429685c2bedba5d4b26543fa22efc03cd87e75027d4800d078142681d397b95` |
+| `features-paper--minimal` | `9f142b4c7fbafbee7701703085367ab49a2c89fe95a12830ca5508ad0c601712` |
+| `features-paper--specification` | `ca62c3c803596dc18bfa098c1142728d42c2748e663ac38dce896c23c87382d6` |
+| `japanese-paper--academic` | `f9c55c2b76c2fd01a7c103f99e0bde29aed04c0c390a35302fe2970dc0713f06` |
+| `japanese-paper--report` | `45c81de4f7a46a19872bb0c1149f25beb3309ab52ee9eeabeb4f917bb9485766` |
+| `japanese-paper--minimal` | `6dd10d0d1738c022cc9c165c51f049025c31637d1331e7ddb7e138de225e2f8f` |
+| `japanese-paper--specification` | `b4a274b27133c84fcf79f5cdc4f9126ac89336b955932a10a471bc8efed839e2` |
+| `title-rules-ruled--academic` | `4e52bf6623798d15f4940678de504bb49628a02ad1ed50182495fdcdab4cd598` |
+| `title-rules-ruled--report` | `bf5f29a83b1d190cdd0a85231fc76aa9b6dd84f4ef06e45dd0707289e7c38236` |
+| `title-rules-ruled--minimal` | `497c77830052cc57d0c50267b9f0da723a70b9b69d0cbd68419001fabb435b35` |
+| `title-rules-ruled--specification` | `9ede67f08f8b0d2617280460c4c14e48147f8ed3344c2c52ce33a7dd3cd05c26` |
 
 These were measured natively on macOS arm64. CI runs the same script on all six
 targets and fails if a hash differs between them; it has not yet run on this

@@ -44,6 +44,16 @@ document in either language.
 | Code | 0.88 → 0.82 of the body | DejaVu Sans Mono has a large x-height and looked bigger than the text |
 | Figures | 1.8 → 1.6 em around, caption gap 0.9 → 0.75 em | the caption reads as part of its figure |
 | Japanese two columns | leading 0.9 → 0.8 em | short lines are found again easily |
+| Title breaks | most even lines → cheapest by penalties | a line ended in "a" or "for" |
+| Heading depth | rank among all levels used → place in the outline | numbers and sizes disagreed where a level was skipped |
+| Affiliations and contacts | one a line → shared lines when they all fit | a tall column of short lines under the authors |
+| Three columns | the two-column page → 20, 15, 22 mm and 9 pt | about 150 pt columns at 10 pt were too short a line |
+| Inline code | relative only → never under 7 pt | relative sizes multiplied in notes and tables |
+
+The title penalties are for uneven lines, a short last line, a line ending in an
+article, preposition or conjunction, and a number parted from what it counts;
+a line starting with a preposition earns a little. They order the candidates
+and forbid none. Japanese titles keep the phrase rule.
 
 ## Not adopted
 
@@ -55,12 +65,20 @@ document in either language.
 | 10 pt or 11 pt body in one column | 10 pt lengthens the line in characters, 11 pt looks like a textbook |
 | English leading of 0.70 em | 0.66 em already gives a 14 pt pitch, looser than the 11 pt of conference styles |
 | Japanese leading of 0.85 em in one column | JLReq and jlreq point to the current, more open setting |
+| Tighter heading space (1.8/0.75, 1.5/0.6, 1.2/0.5 em) | compared on the English and Japanese papers: no page saved, and Japanese subheadings crowd their text |
 | Space between paragraphs, as NeurIPS and ICML | the indent is the older convention of journals and of Japanese text |
 | Shrinking equations below 70% | they stop being readable; the build reports them instead |
 | Removing spaces around references in Japanese | the manuscript is not altered; write `図@fig:x` without spaces |
 
 The `report`, `minimal` and `specification` themes keep their own scale and
 margins. They receive the shared fixes only.
+
+## Known trade-off
+
+A heading, the line introducing an equation, the equation and the paragraph
+explaining it move together. In two columns this can leave a column well short,
+as on the first page of the Japanese two-column sample. Parting them would be
+worse.
 
 ## Checking
 

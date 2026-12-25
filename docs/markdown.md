@@ -54,6 +54,21 @@ error naming the command. Masu never guesses.
 `{.unnumbered}` removes a heading number. `[text](#heading-slug)` links work as on
 GitHub.
 
+A heading stands one step below the nearest heading of a higher level before
+it, whatever the number of `#`: after `## Introduction`, a `####` heading is
+numbered 1.1 and set like any other subsection. Contents, bookmarks and
+references follow the same outline.
+
+Without `title` in the front matter, a `#` heading is the title only when it
+opens the document and is the only one.
+
+## Titles
+
+A title or subtitle in Latin script is broken between phrases where it can be:
+lines of similar length, no short last line, and no article or preposition left
+at the end of one. To choose the breaks yourself, write the title as a YAML
+block with one line per line.
+
 ## Citations
 
 `[@key]`, `[@a; @b, p. 3]`, or `@key` in running text. The bibliography is placed
@@ -73,14 +88,17 @@ at the end, or at `<!-- bibliography -->`.
 - A single word left on the last line of a table cell is avoided where another
   line break allows it.
 - A table that does not fit on one line per row breaks its lines where it comes
-  out lowest. One that cannot be narrowed enough, because of long names, is set
-  smaller, down to 82%.
+  out lowest. One that still does not fit is, in turn: padded less; broken
+  after the punctuation of addresses and identifiers; set smaller, down to 82%
+  and never under 7 pt; spanned over the page's columns, if it has a caption;
+  and broken inside any long word or name (`table-cell-overflow` when a name
+  had to be cut). What remains too wide is warned of as `table-too-wide`.
 - A footnote referenced from a table cell becomes a lettered note under that
   table, once per distinct text. On a table that runs over pages the notes
   follow the last row. Footnotes in the text and in captions stay at the foot
   of the page.
-- In columns, a captioned table of five or more columns and at most 25 rows
-  spans the page.
+- In columns, a captioned table of at most 25 rows spans the page if it has five
+  or more columns, or does not fit in one.
 - Alerts grow stronger with consequence: `NOTE` and `TIP` are quiet,
   `IMPORTANT` takes the accent, `WARNING` and `CAUTION` have a heavier rule.
 - A short paragraph ending in a colon before a list, quotation, code or table,

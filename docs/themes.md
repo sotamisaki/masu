@@ -5,7 +5,8 @@ A theme is a directory containing:
 - `theme.typ`, exporting `theme(body)`;
 - optionally `theme.toml` with default [settings](configuration.md). A
   `[two_columns]` table in it holds the defaults that apply, over the others,
-  when the document has more than one column:
+  in two columns, and `[three_columns]` those for three. A theme without
+  `[three_columns]` uses `[two_columns]` for both:
 
   ```toml
   margin = "25mm 30mm 27mm"
@@ -43,7 +44,7 @@ All four share these rules: heading levels the document does not use are left
 out of the numbers, and a single top-level heading that opens a document without
 a `title` is set as its title. The highest heading level the text uses is set
 as the first level, so a paper written from `##` looks the same as one written
-from `#`. A wrapped numbered heading lines up under its first letter. In Japanese, headings use a sans face, lines are
+from `#`, and a skipped level leaves no hole in the numbers. A wrapped numbered heading lines up under its first letter. In Japanese, headings use a sans face, lines are
 more open, and alert labels and dates are written in Japanese.
 
 In every theme, headers stay on one line (a long title or section name is cut
