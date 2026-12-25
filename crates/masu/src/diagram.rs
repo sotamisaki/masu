@@ -263,9 +263,24 @@ impl Measure {
     }
 }
 
+/// How close a flowchart is drawn. Other diagrams are only drawn `Open`.
+#[derive(Clone, Copy)]
+enum Tightness {
+    Open,
+    Narrow,
+    Narrower,
+}
+
 /// Greyscale, thin frames and dark connectors, in line with the figure guidance
 /// in docs/themes.md.
-fn config(style: &Style, px: f64, narrow: bool) -> MermaidConfig {
+fn config(style: &Style, px: f64, tightness: Tightness) -> MermaidConfig {
+    let (wrap, padding, nodes, ranks) = match tightness {
+        // Wide enough that short Japanese labels are not broken mid-word; the
+        // tighter drawings still hold seven characters.
+        Tightness::Open => (270, 6, 24, 40),
+        Tightness::Narrow => (112, 4, 24, 32),
+        Tightness::Narrower => (112, 2, 16, 16),
+    };
     let family = format!("\"{}\", \"{}\"", style.families[0], style.families[1]);
     let text = style.text_color;
     let (fill, soft, frame, line, ground) = ("#f4f4f4", "#fafafa", "#8c8c8c", "#555555", "#ffffff");
@@ -354,13 +369,11 @@ fn config(style: &Style, px: f64, narrow: bool) -> MermaidConfig {
         // and stand closer than in a browser.
         "flowchart": {
             "htmlLabels": false,
-            // Wide enough that short Japanese labels are not broken mid-word;
-            // the narrow drawing still holds seven characters.
-            "wrappingWidth": if narrow { 112 } else { 270 },
+            "wrappingWidth": wrap,
             "minNodeWidth": 0,
-            "padding": if narrow { 4 } else { 6 },
-            "nodeSpacing": 24,
-            "rankSpacing": if narrow { 32 } else { 40 },
+            "padding": padding,
+            "nodeSpacing": nodes,
+            "rankSpacing": ranks,
             "diagramPadding": 2,
         },
         // A chart narrow enough that its labels survive fitting the page.
@@ -411,11 +424,15 @@ pub fn render(source: &str, index: usize, style: &Style, files: &[FontFile]) -> 
     let flowchart = is_flowchart(source);
     let px = if flowchart { FLOW_LABEL_PX } else { LABEL_PX };
     let label_pt = style.body_pt * LABEL_SCALE;
-    let drawing = draw(source, index, style, files, px, false)?;
+    let drawing = draw(source, index, style, files, px, Tightness::Open)?;
     // Only worth keeping when it is clearly narrower.
     let narrow = if flowchart {
-        let tight = draw(source, index, style, files, px, true)?;
-        (tight.width_pt < drawing.width_pt * 0.93).then_some(tight)
+        // Closer ranks narrow some charts and widen others, as the layout then
+        // places the line labels differently: take whichever came out narrowest.
+        let tight = draw(source, index, style, files, px, Tightness::Narrow)?;
+        let closer = draw(source, index, style, files, px, Tightness::Narrower)?;
+        let tight = if closer.width_pt < tight.width_pt { closer } else { tight };
+        (tight.width_pt < drawing.width_pt * 0.95).then_some(tight)
     } else {
         None
     };
@@ -428,7 +445,7 @@ fn draw(
     style: &Style,
     files: &[FontFile],
     px: f64,
-    narrow: bool,
+    tightness: Tightness,
 ) -> Result<Drawing, String> {
     let measure = std::sync::Arc::new(Measure {
         fonts: files.iter().flat_map(|f| f.fonts.clone()).collect(),
@@ -436,7 +453,7 @@ fn draw(
     });
     let measurer = measure.clone();
     let engine = MermaidEngine::new()
-        .with_site_config(SourcePresentationConfig::from_config(config(style, px, narrow)));
+        .with_site_config(SourcePresentationConfig::from_config(config(style, px, tightness)));
     let renderer = Renderer::new().with_presentation_engine(engine);
     let mut request = SvgRequest::default();
     request.environment = request.environment.with_line_width_measurer(move |text, text_style| {

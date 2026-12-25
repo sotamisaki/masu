@@ -218,10 +218,10 @@ fn bib_keys(path: &Path, data: &[u8]) -> Result<BTreeSet<String>> {
 type Typeset = typst::diag::Warned<typst::diag::SourceResult<typst_layout::PagedDocument>>;
 
 /// The smallest size, in points, a diagram label may print at.
-const MIN_LABEL_PT: f64 = 7.0;
-/// How far under it a size may come out and still count as 7pt: sizes are
+const MIN_LABEL_PT: f64 = 7.5;
+/// How far under it a size may come out and still count as 7.5pt: sizes are
 /// reckoned from widths written to hundredths of a point, and reported to the
-/// same, so anything that would be shown as under 7.00pt is under it.
+/// same, so anything that would be shown as under 7.50pt is under it.
 const LABEL_TOLERANCE_PT: f64 = 0.005;
 
 /// Compile, then balance the columns of the last page: a full-width spacer at
@@ -1091,7 +1091,7 @@ mod tests {
     }
 
     #[test]
-    fn a_label_under_seven_points_is_reported_and_seven_is_not() {
+    fn a_label_under_the_least_size_is_reported_and_one_at_it_is_not() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let chart = "flowchart TD\n  A[first] --> B[second]";
         let fonts = fonts::load(root, &[]).expect("bundled fonts");
@@ -1102,7 +1102,7 @@ mod tests {
         };
         let drawn = diagram::render(chart, 0, &style, &fonts).expect("draws");
         for (size, warned) in
-            [(6.90, true), (6.95, true), (6.99, true), (7.00, false), (7.01, false), (7.10, false)]
+            [(7.40, true), (7.45, true), (7.49, true), (7.50, false), (7.51, false), (7.60, false)]
         {
             let width = drawn.drawing.width_pt * size / drawn.label_pt;
             let request = Request {

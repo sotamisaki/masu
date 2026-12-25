@@ -103,8 +103,8 @@
 
 // A drawn diagram: labels print at their intended size, and the whole is
 // scaled down only as far as the column or the page requires. Where that would
-// bring the labels under 8pt, the narrower drawing is used if it helps. A width
-// the author gave is kept as it is. Under 7pt the build says so, either way.
+// bring the labels under 8.5pt, the narrower drawing is used if it helps. A width
+// the author gave is kept as it is. Under 7.5pt the build says so, either way.
 #let diagram-image(path, alt: none, natural: 0pt, ratio: 1, label: 9pt, key: 0, narrow: none, width: auto) = layout(size => {
   // The diagram and the size in hundredths of a point, in one number.
   let report(printed) = if printed < cfg.min-label [#metadata(key * 10000 + int(calc.round(printed.pt() * 100))) <masu-small-diagram>]
@@ -121,7 +121,7 @@
       (path: path, width: width, label: label * (width / natural))
     }
     let chosen = fitted((path, natural, ratio))
-    if chosen.label < 8pt and narrow != none {
+    if chosen.label < 8.5pt and narrow != none {
       let other = fitted(narrow)
       if other.label > chosen.label * 1.05 { chosen = other }
     }

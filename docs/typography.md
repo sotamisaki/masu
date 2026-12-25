@@ -94,14 +94,21 @@ Labels of the academic samples, measured on the finished PDF in points:
 
 Mermaid gives every flowchart shape a large least width, which made charts wide
 and the page shrank them. Without it, and with less padding, the same manuscript
-draws narrower. A second, narrower drawing with wrapped labels is used when the
-first would print under 8 pt. The Japanese samples stay under the larger sizes: their chart is a long `LR` chain, and turning it would change what the
-author wrote.
+draws narrower. A second drawing with wrapped labels is used when the first
+would print under 8.5 pt. It is tried with two spacings, as closer ranks narrow
+some charts and widen others.
 
-Labels of 8 to 9 pt are the aim and 7 pt the least. A diagram under 7 pt is
+On the academic samples the labels now print at 8.9 (English, one column), 8.7
+(English, two), 8.1 (Japanese, one) and 9.0 pt (Japanese, two), from 8.9, 8.7,
+7.1 and 7.8. Part of the Japanese gain is the sample itself, where one label was
+shortened. Wrapping Japanese labels narrower than seven characters was tried and
+dropped: it broke words in two, as in フォント解｜決. Masu does not turn a chart
+that the author drew left to right.
+
+Labels of 8 to 9 pt are the aim and 7.5 pt the least. A diagram under 7.5 pt is
 reported, whether it was fitted to the page or given a `width`; a given width is
 never changed. The renderer, the warning, the tests and the documentation share
-that figure, less 0.005 pt for rounding: 6.99 pt is reported and 7.00 is not.
+that figure, less 0.005 pt for rounding: 7.49 pt is reported and 7.50 is not.
 
 ## Page breaks
 

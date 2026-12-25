@@ -24,7 +24,7 @@ Needs `pypdfium2`. The checks:
 - listings: shell code copied out of the PDF is what was written and parses;
 - faces: `academic` is serif throughout, other themes and chosen fonts stay;
 - endings, long explanations and reference lists: not cut off awkwardly;
-- diagrams: labels of 7pt or more, no line through one, a warning otherwise;
+- diagrams: labels of 7.5pt or more, no line through one, a warning otherwise;
 - every example: nothing off the paper, no heading alone at the foot of a
   column, bookmarks that lead somewhere (last page fill is printed too).
 """
@@ -46,7 +46,9 @@ import pypdfium2 as pdfium
 
 MASU = str(Path(sys.argv[1]).resolve())
 # The least size of a label, and how far under it still counts: as in compile.rs.
-MIN_PT = 7.0 - 0.005
+MIN_PT = 7.5 - 0.005
+# Code in notes and tables has a lower floor of its own.
+MIN_CODE_PT = 7.0 - 0.005
 NO_START = set("、。，．）」』】〕〉》！？ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮー々・：；")
 NO_END = set("（「『【〔〈《")
 problems = []
@@ -531,7 +533,7 @@ def small_type(work):
         at = content.find(word)
         if at < 0:
             problems.append(f"{word} is not on the first page")
-        elif printed_size(text, at + 1) < MIN_PT:
+        elif printed_size(text, at + 1) < MIN_CODE_PT:
             problems.append(f"{word} is set under 7pt")
 
 

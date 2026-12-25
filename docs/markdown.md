@@ -154,7 +154,7 @@ Figure: How a build runs {#fig:flow}
   text. A diagram that is wider than the column, or taller than most of the
   page, is scaled down, and its labels with it. A flowchart is first redrawn
   with labels wrapped narrower, and a captioned one may span the columns. Labels
-  that still print under 7 pt, also at a `width` you gave, are warned of as
+  that still print under 7.5 pt, also at a `width` you gave, are warned of as
   `diagram-text-too-small`, with the size and the line; 8 to 9 pt reads well, and
   `TD` often reads better than a long `LR` chart.
 - A label on a line has a white ground, so that the line does not run through
