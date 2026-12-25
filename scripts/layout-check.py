@@ -21,6 +21,7 @@ Needs `pypdfium2`. The checks:
 - titles: broken between phrases, and taken only from a heading that opens;
 - author lines: an affiliation mark never leaves its name;
 - code in notes and tables: never under 7pt;
+- listings: shell code copied out of the PDF is what was written and parses;
 - faces: `academic` is serif throughout, other themes and chosen fonts stay;
 - endings, long explanations and reference lists: not cut off awkwardly;
 - diagrams: labels of 7pt or more, no line through one, a warning otherwise;
@@ -33,6 +34,7 @@ import io
 import math
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -57,13 +59,14 @@ def mine(items):
     return list(items)[number::of]
 
 
-def build(work, markdown, *options):
+def build(work, markdown, *options, expected=None):
+    """The PDF of `markdown`; any warning but `expected` stops the check."""
     (work / "a.md").write_text(markdown, encoding="utf-8")
     run = subprocess.run(
         [MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest", *options],
         cwd=work, capture_output=True, text=True,
     )
-    if run.returncode or "warning" in run.stderr:
+    if run.returncode or "warning" in run.stderr.replace(f"warning[{expected}]", ""):
         sys.exit(run.stderr)
     return pdfium.PdfDocument((work / "a.pdf").read_bytes())
 
@@ -338,12 +341,13 @@ def fits(work):
     }
     long_line = "word " * 120
     cases["listing of long lines"] = "```\n" + "".join(f"{long_line} zq{i}end\n" for i in range(12)) + "```\n"
+    cases["one enormous line of code"] = "```\n" + "word " * 2000 + "zq0end\n```\n"
     cases["tall derivation"] = (
         "$$ mat(" + "a; " * 30 + "a) $$\n\n" + "$$ mat(" + "b; " * 30 + "b) $$\n\n" + "where zq0end is given.\n"
     )
     for name, markdown in cases.items():
         text = ""
-        for page in build(work, markdown):
+        for page in build(work, markdown, expected="code-line-wrapped"):
             words = page.get_textpage()
             content = words.get_text_range()
             text += content
@@ -585,6 +589,58 @@ def samples(work):
         print(f"{name:44} {len(document):5}  {min(filled, 1):8.0%}  {difference:>14}")
 
 
+def extracted(document):
+    """The text a viewer would copy, line by line, indentation aside."""
+    text = "\n".join(page.get_textpage().get_text_range() for page in document)
+    return [line.strip() for line in text.splitlines()]
+
+
+def listings(work):
+    """Shell code taken back out of the PDF is the code that was written.
+
+    Every line of every listing in the examples has to come out whole and in
+    order, and what comes out has to parse. A line too long for its column is
+    reported, not wrapped in silence.
+    """
+    root = Path(__file__).resolve().parent.parent / "examples"
+    checked = 0
+    for source in sorted(root.rglob("*.md")):
+        blocks = re.findall(r"^```(?:sh|bash)\n(.*?)^```$", source.read_text(encoding="utf-8"), re.M | re.S)
+        if not blocks:
+            continue
+        name = source.relative_to(root).as_posix()
+        subprocess.run(
+            [MASU, "build", source.name, "-o", str(work / "l.pdf"), "--no-manifest"],
+            cwd=source.parent, capture_output=True, check=True,
+        )
+        copied = extracted(pdfium.PdfDocument((work / "l.pdf").read_bytes()))
+        for block in blocks:
+            written = [line.strip() for line in block.splitlines() if line.strip()]
+            start = next((i for i, line in enumerate(copied) if line == written[0]), None)
+            found = [] if start is None else [line for line in copied[start:] if line][: len(written)]
+            if found != written:
+                problems.append(f"{name}: a listing is not copied as written: {found}")
+                continue
+            # Windows has no `sh` outside its own shell; the lines are compared there.
+            if shutil.which("sh"):
+                (work / "l.sh").write_text("\n".join(found) + "\n", encoding="utf-8")
+                parsed = subprocess.run(["sh", "-n", "l.sh"], cwd=work, capture_output=True, text=True)
+                if parsed.returncode:
+                    problems.append(f"{name}: a copied listing does not parse: {parsed.stderr}")
+            checked += 1
+    if not checked:
+        problems.append("listings: no example has shell code to check")
+
+    for length, long in ((40, False), (90, True)):
+        line = "echo " + "x" * (length - 5)
+        (work / "a.md").write_text(f"---\ncolumns: 2\n---\n\n```sh\n{line}\n```\n", encoding="utf-8")
+        run = subprocess.run(
+            [MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True, text=True,
+        )
+        if run.returncode or ("code-line-wrapped" in run.stderr) != long:
+            problems.append(f"listings: {length} characters in a column, reported: {run.stderr[:200]}")
+
+
 def faces(document):
     """The names of the faces each page's text is set in, with that text."""
     found = {}
@@ -665,7 +721,8 @@ def widths(work):
 
 CHECKS = (
     tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning,
-    inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, explanations, samples,
+    inside_the_page, titles, author_lines, small_type, typefaces, widths, collisions, explanations, listings,
+    samples,
 )
 # The checks long enough to be worth dividing: their cases do not depend on one another.
 DIVIDED = {"tables": 8, "keeping": 4, "pagination": 6, "balance": 3}

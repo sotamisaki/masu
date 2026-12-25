@@ -116,6 +116,12 @@ at the end, or at `<!-- bibliography -->`.
   never cut in two. A short last section left alone on the last page, apart from
   its heading, moves over together with it.
 - A code listing of up to 14 lines and 1,200 bytes is not split.
+- A line of code too long for the column by up to 8% makes that listing a
+  little smaller instead. A longer one runs on, indented and marked with a drawn
+  hook, and is warned of as `code-line-wrapped`. The hook is not text, so it is
+  not copied; the line break a viewer adds there is, and some viewers also join
+  a word broken after a hyphen. A line of more than a dozen rows, as in
+  minified text, is wrapped without hooks so that it can cross a page.
 - `<!-- pagebreak -->` always wins over these rules.
 
 ## Images

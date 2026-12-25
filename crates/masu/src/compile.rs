@@ -901,6 +901,19 @@ fn compile_inner(request: &Request) -> Result<Output> {
                 .hint("split the diagram, shorten its labels, draw it top-down, widen the `width` given to it, or give it a caption so it can span the columns"),
             );
         }
+        let wrapped = count("masu-code-wrapped");
+        if wrapped > 0 {
+            warnings.push(
+                Diagnostic::warning(
+                    "code-line-wrapped",
+                    format!(
+                        "{wrapped} line(s) of code are too long for the column and run on to the next; \
+                         code copied from the PDF may break there"
+                    ),
+                )
+                .hint("shorten the lines, or use one column"),
+            );
+        }
         let split = count("masu-table-split");
         if split > 0 {
             warnings.push(

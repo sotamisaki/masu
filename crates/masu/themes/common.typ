@@ -282,6 +282,8 @@
 
 // The smallest code is set, whatever it stands in.
 #let code-floor = 7pt
+// A listing is set this much smaller at most to keep its lines whole.
+#let code-squeeze = 0.92
 #let table-size = if cfg.columns > 1 { 0.86em } else { 0.93em }
 
 // A note in a table is lettered and stays under the table, apart from the
@@ -955,7 +957,40 @@
     width: 100%, fill: code-fill, inset: (x: 1em, y: 0.9em), above: size * t.block-spacing, below: size * t.block-spacing,
     // A short listing is read as one piece. Long lines wrap, so the length counts too.
     breakable: it.text.split("\n").len() > 14 or it.text.len() > 1200,
-    { set par(justify: false, leading: 0.6em, first-line-indent: 0pt); it },
+    layout(area => context {
+      set par(justify: false, leading: 0.6em, first-line-indent: 0pt)
+      let widest = it.lines.fold(0pt, (w, line) => calc.max(w, measure(line.body).width))
+      // A line a little too long is set a little smaller rather than broken.
+      if widest <= area.width { it }
+      else if widest * code-squeeze <= area.width {
+        set text(size: 1em * (area.width / widest))
+        it
+      } else {
+        // Otherwise the line runs on: indented, with a drawn hook, which is
+        // not text and so is not copied along with the code.
+        show raw.line: line => context {
+          if measure(line.body).width <= area.width { return line }
+          let part(body) = block(width: area.width, par(hanging-indent: 2em, body))
+          let one = measure(part[x]).height
+          let pitch = measure(part[x \ x]).height - one
+          let more = int(calc.round((measure(part(line.body)).height - one) / pitch))
+          // A box cannot break across pages: a line this long, as in minified
+          // text, is left to wrap as it would, without hooks.
+          if more > 12 { return [#line#metadata(none) <masu-code-wrapped>] }
+          box(width: area.width, {
+            for k in range(1, more + 1) {
+              place(top + left, dx: 0.5em, dy: k * pitch, curve(
+                stroke: 0.6pt + luma(130),
+                curve.move((0pt, 0pt)), curve.line((0pt, 0.45em)), curve.line((0.8em, 0.45em)),
+              ))
+            }
+            par(hanging-indent: 2em, line.body)
+          })
+          [#metadata(none) <masu-code-wrapped>]
+        }
+        it
+      }
+    }),
   )
 
   show table: set par(justify: false, first-line-indent: 0pt, leading: if japanese { 0.7em } else { 0.55em })
