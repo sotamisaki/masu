@@ -479,8 +479,11 @@ fn compile_inner(request: &Request) -> Result<Output> {
             None => "ieee".to_string(),
         };
         if !found.is_empty() {
-            bibliography =
-                Some(format!("#bibliography({}, style: {})", string(virtual_name), string(&style)));
+            bibliography = Some(format!(
+                "#before-heading();#bibliography({}, style: {})",
+                string(virtual_name),
+                string(&style)
+            ));
         }
         keys = Some(found);
     }

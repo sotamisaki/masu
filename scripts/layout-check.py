@@ -18,7 +18,9 @@ Needs `pypdfium2`. The checks:
 - author lines: an affiliation mark never leaves its name;
 - code in notes and tables: never under 7pt;
 - endings, long explanations and reference lists: not cut off awkwardly;
-- diagrams: labels of 7pt or more, no line through one, a warning otherwise.
+- diagrams: labels of 7pt or more, no line through one, a warning otherwise;
+- every example: nothing off the paper, no heading alone at the foot of a
+  column, bookmarks that lead somewhere (last page fill is printed too).
 """
 import math
 import re
@@ -99,6 +101,16 @@ def keeping(work):
             problems.append(f"table note parted from the last row at offset {offset}")
 
 
+def pages_of_marks(document):
+    """The bookmarks that point to a page their heading is not on."""
+    return [
+        mark.get_title()
+        for mark in document.get_toc()
+        if mark.get_title().replace(" ", "")
+        not in pages_of([document[mark.get_dest().get_index()]])[0]
+    ]
+
+
 def pagination(work):
     """Endings, long explanations and reference lists break where they read well."""
     long = "where zqxexplain is the value, " + "and the account of it goes on at length " * 6 + "to the end."
@@ -127,7 +139,11 @@ def pagination(work):
                 f"---\ncolumns: {columns}\n---\n\n## One\n\n" + (sentence + "\n\n") * count
                 + f"## Zqtail\n\nWhen they differ:\n\n{items}"
             )
-            pages = pages_of(build(work, markdown))
+            document = build(work, markdown)
+            pages = pages_of(document)
+            # A heading that moved over takes its bookmark with it.
+            for mark in pages_of_marks(document):
+                problems.append(f"a bookmark stays behind {mark}, {columns} columns, {count} paragraphs")
             # A few items left alone on the last page, under a heading that
             # would have fitted there with them.
             if len(pages) > 1 and "Zqtail" not in pages[-1] and 0 < pages[-1].count("zqitem") <= 3:
@@ -391,8 +407,62 @@ def small_type(work):
             problems.append(f"{word} is set under 7pt")
 
 
+def samples(work):
+    """Every example: all of it on the paper, no heading left at a column foot.
+
+    Also prints how far down the last page is filled, and by how much its
+    columns differ. Those two are for a reader to judge, not for failing on.
+    """
+    root = Path(__file__).resolve().parent.parent / "examples"
+    print(f"{'sample':44} pages  last page  columns differ")
+    for source in sorted(root.rglob("*.md")):
+        name = source.relative_to(root).as_posix()
+        run = subprocess.run(
+            [MASU, "build", source.name, "-o", str(work / "s.pdf"), "--no-manifest"],
+            cwd=source.parent, capture_output=True, text=True,
+        )
+        if run.returncode:
+            problems.append(f"{name} does not build: {run.stderr[:200]}")
+            continue
+        document = pdfium.PdfDocument((work / "s.pdf").read_bytes())
+        for number, page in enumerate(document):
+            width, height = page.get_size()
+            text = page.get_textpage()
+            boxes_ = [text.get_charbox(i) for i in range(text.count_chars())]
+            boxes_ = [box for box in boxes_ if box[2] > box[0]]
+            if any(l < -0.5 or b < -0.5 or r > width + 0.5 or t > height + 0.5 for l, b, r, t in boxes_):
+                problems.append(f"{name}: text leaves page {number + 1}")
+        for mark in document.get_toc():
+            target = mark.get_dest()
+            if target is None or target.get_index() is None:
+                problems.append(f"{name}: bookmark {mark.get_title()!r} leads nowhere")
+                continue
+            x, y = target.get_view()[1][:2]
+            text = document[target.get_index()].get_textpage()
+            below = text.get_text_bounded(left=x - 2, bottom=y - 90, right=x + 150, top=y - 22)
+            if not below.strip():
+                problems.append(f"{name}: nothing follows the heading {mark.get_title()!r}")
+
+        front = re.match(r"---\n(.*?)\n---", source.read_text(encoding="utf-8"), re.S)
+        found = front and re.search(r"^columns:\s*(\d)", front[1], re.M)
+        columns = int(found[1]) if found else 1
+        width, height = document[len(document) - 1].get_size()
+        # The page number sits in the bottom margin.
+        printed = [box for box in boxes_ if box[1] > 62]
+        top, low = max(box[3] for box in printed), min(box[1] for box in printed)
+        filled = (top - low) / (height - 2 * 70)
+        difference = ""
+        if columns > 1:
+            feet = [
+                min((b for l, b, _, _ in printed if int(l * columns / width) == column), default=top)
+                for column in range(columns)
+            ]
+            difference = f"{max(feet) - min(feet):.0f}pt"
+        print(f"{name:44} {len(document):5}  {min(filled, 1):8.0%}  {difference:>14}")
+
+
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type):
+    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, samples):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

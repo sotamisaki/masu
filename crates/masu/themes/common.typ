@@ -810,6 +810,14 @@
   ]
 }
 
+// Written before every heading. The break has to come ahead of the heading
+// itself, or its bookmark and page number would point where it used to be.
+#let before-heading() = context {
+  if tail-break > 0 and query(selector(heading).before(here())).len() + 1 == tail-break {
+    colbreak(weak: true)
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Page, text and element rules.
 
@@ -861,9 +869,6 @@
   // A short last section that would be cut across the last break is moved
   // whole; see `short-tail` below.
   show heading: it => context {
-    if tail-break > 0 and query(selector(heading).before(it.location())).len() == tail-break {
-      colbreak(weak: true)
-    }
     // Levels arrive as places in the outline: a paper written from "##" has
     // its sections at the first.
     let rank = calc.max(it.level - first-level, 0)

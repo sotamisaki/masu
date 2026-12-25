@@ -404,7 +404,7 @@ impl Emitter<'_> {
                 let numbering = if *numbered { "" } else { ", numbering: none" };
                 let body = self.content(content);
                 let depth = self.outline_depth(*level);
-                let _ = write!(out, "#heading(depth: {depth}{numbering}){body}");
+                let _ = write!(out, "#before-heading();#heading(depth: {depth}{numbering}){body}");
                 if let Some(l) = label {
                     let _ = write!(out, " #label({})", string(l));
                 }

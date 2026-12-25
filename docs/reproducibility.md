@@ -44,7 +44,7 @@ and a published PDF must equal the fresh one byte for byte.
 |---|---|
 | `academic-english-double-paper` | `464b6711056b912d12501bf71fc45a427665bde3520f24bf772f1a52a16d9295` |
 | `academic-english-single-paper` | `8865e79387d6ac4cc214cb820eaef90c49169362e91c387dfca2475cb82b7bab` |
-| `academic-japanese-double-paper` | `f7bf47cc4a5f0b5d33487327239d580d242811469dbc529c2242e1f0e9d63241` |
+| `academic-japanese-double-paper` | `8a41abb714e207311827e94d2596126d1fff5d1da6d2c2028e3ed20a521c3a61` |
 | `academic-japanese-single-paper` | `1e50a1fb8d329892793e5df2cd7c7eb124a50c1f2e58e65b2cab4c24bc960189` |
 | `diagrams-diagrams` | `d19dabc5a078759ca9a82d3182d91ad128aa87e46aef93c950143da04044a4aa` |
 | `features-paper` | `694ac0570a932b6b235d660bc23b312f2884906372bed50d17d8fc4c53ec1380` |
