@@ -234,7 +234,13 @@ impl Emitter<'_> {
                 Inline::Code(s) => {
                     let _ = write!(out, "#raw({});", string(s));
                 }
-                Inline::Emph(c) => self.wrap("emph", c, out),
+                // Labelled, so that a theme can set the author's emphasis apart from
+                // the italics of a reference list.
+                Inline::Emph(c) => {
+                    out.push_str("#[#emph");
+                    out.push_str(&self.content(c));
+                    out.push_str("<masu-emph>];");
+                }
                 Inline::Strong(c) => self.wrap("strong", c, out),
                 Inline::Strike(c) => self.wrap("strike", c, out),
                 Inline::Link { target, content } => {

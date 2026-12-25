@@ -123,6 +123,11 @@ at the end, or at `<!-- bibliography -->`.
 Local PNG, JPEG, GIF, SVG and WebP, by relative path inside the project. Remote
 and `data:` URLs are refused.
 
+Text in an SVG uses the first family it names that is available. For Japanese
+text, name the Japanese face first (`font-family="Noto Serif JP, Libertinus
+Serif"`): a line that mixes scripts, set in a Latin face, falls back to a face
+of the engine's choosing, which may be sans. The image itself is never changed.
+
 ## Mermaid diagrams
 
 A ```` ```mermaid ```` block is drawn when the document is built. No SVG file,

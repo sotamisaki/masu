@@ -3,12 +3,21 @@
 #import "/common.typ": *
 
 #let theme(body) = {
-  // Japanese has no italics: emphasise in the sans face instead.
-  show emph: it => {
-    show regex("[\p{Han}\p{Hiragana}\p{Katakana}ー]+"): set text(font: "Noto Sans JP", style: "normal")
+  // Japanese has no italics. Emphasis keeps the Mincho of the text and takes a
+  // dot over each character, as Japanese typesetting does; bold stays `strong`.
+  // The dots are a dashed line with round ends, one dash to a character, so the
+  // text itself is untouched. Only the author's emphasis is marked: titles in a
+  // reference list are left alone.
+  show <masu-emph>: it => {
+    show regex("[\p{Han}\p{Hiragana}\p{Katakana}々ー]+"): part => overline(
+      stroke: (paint: ink, thickness: 0.15em, cap: "round", dash: (array: (0pt, 1em), phase: 0.5em)),
+      offset: -1.02em, extent: 0pt, evade: false, background: false, part,
+    )
     it
   }
   base(body, tokens: (
+    // Headings and title in the faces of the text: the fonts the author chose.
+    cjk-heading-font: none,
     title-size: 1.72,
     subtitle-size: 1.1,
     author-size: 1.05,

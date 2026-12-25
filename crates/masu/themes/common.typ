@@ -25,7 +25,7 @@
   heading-above: (2.0, 1.6, 1.35),
   heading-below: (0.85, 0.7, 0.6),
   heading-font: none, // none: the body face
-  cjk-heading-font: ("Source Sans 3", "Noto Sans JP"), // headings in Japanese
+  cjk-heading-font: ("Source Sans 3", "Noto Sans JP"), // headings in Japanese; none: as heading-font
   section-rule: false, // a hairline over each top-level section
   // Paragraphs
   leading: 0.7,
@@ -633,8 +633,8 @@
 // ---------------------------------------------------------------------------
 // Title block.
 
-// Japanese sets headings in a sans face, apart from the Mincho of the text.
-#let heading-fonts(t) = if japanese {
+// Japanese headings have a face of their own unless the theme asks for none.
+#let heading-fonts(t) = if japanese and t.cjk-heading-font != none {
   t.cjk-heading-font
 } else if t.heading-font == none { cfg.fonts } else { t.heading-font }
 

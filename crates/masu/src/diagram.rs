@@ -99,8 +99,14 @@ struct Measure {
 }
 
 impl Measure {
-    /// The font that draws `c`: the text font, the CJK font, then any other.
-    fn font(&self, c: char, weight: u16) -> Option<&Font> {
+    /// Whether `c` can only be drawn by the CJK font.
+    fn needs_cjk(&self, c: char) -> bool {
+        !c.is_ascii() && !self.covers(&self.families[0], c) && self.covers(&self.families[1], c)
+    }
+
+    /// The font that draws `c`: the text font, the CJK font, then any other. In
+    /// a line that mixes scripts the CJK font comes first, as `assign_cjk` draws it.
+    fn font(&self, c: char, weight: u16, mixed: bool) -> Option<&Font> {
         let pick = |family: &str| {
             self.fonts
                 .iter()
@@ -112,8 +118,10 @@ impl Measure {
                 })
                 .min_by_key(|f| f.info().variant.weight.to_number().abs_diff(weight))
         };
-        self.families
-            .iter()
+        let [text_font, cjk] = &self.families;
+        let order = if mixed { [cjk, text_font] } else { [text_font, cjk] };
+        order
+            .into_iter()
             .find_map(|family| pick(family))
             .or_else(|| self.fonts.iter().find(|f| f.info().coverage.contains(c as u32)))
     }
@@ -124,47 +132,70 @@ impl Measure {
             .any(|f| f.info().family.eq_ignore_ascii_case(family) && f.info().coverage.contains(c as u32))
     }
 
-    /// Names the CJK font on the characters the text font cannot draw. Inside
-    /// an SVG, Typst would otherwise pick its own fallback, which need not be
-    /// the document's CJK font.
+    /// Names the CJK font on every run of a line that holds characters the text
+    /// font cannot draw. Inside an SVG, Typst shapes the whole line with each
+    /// run's font and, where that font lacks a character, takes a fallback of
+    /// its own for the entire run: Latin words beside Japanese would come out
+    /// in whichever face it finds first. A line with no such character keeps
+    /// the text font.
     fn assign_cjk(&self, svg: &str) -> String {
-        let [text_font, cjk] = &self.families;
-        let open =
-            format!("<tspan style=\"font-family:'{}'\">", cjk.replace('&', "&amp;").replace('<', "&lt;"));
+        let open = format!(
+            "<tspan style=\"font-family:'{}'\">",
+            self.families[1].replace('&', "&amp;").replace('<', "&lt;")
+        );
+        // A line starts where the text is given a place of its own.
+        let starts_line = |tag: &str| {
+            tag.starts_with("<text ")
+                || tag == "<text>"
+                || (tag.starts_with("<tspan ") && tag.contains(" x=\""))
+        };
+        let next_tag = |from: &str| from.find('>').map_or(from.len(), |i| i + 1);
+        let mixed = |mut rest: &str| {
+            while !rest.is_empty() {
+                if rest.starts_with('<') {
+                    let tag = &rest[..next_tag(rest)];
+                    if tag.starts_with("</text>") || starts_line(tag) {
+                        return false;
+                    }
+                    rest = &rest[tag.len()..];
+                } else {
+                    let end = rest.find('<').unwrap_or(rest.len());
+                    if rest[..end].chars().any(|c| self.needs_cjk(c)) {
+                        return true;
+                    }
+                    rest = &rest[end..];
+                }
+            }
+            false
+        };
         let mut out = String::with_capacity(svg.len());
         let mut in_text = 0usize;
+        let mut line_is_mixed = false;
         let mut rest = svg;
         while !rest.is_empty() {
             if rest.starts_with('<') {
-                let end = rest.find('>').map_or(rest.len(), |i| i + 1);
-                let tag = &rest[..end];
+                let tag = &rest[..next_tag(rest)];
                 if tag.starts_with("</text>") {
                     in_text = in_text.saturating_sub(1);
                 } else if (tag.starts_with("<text ") || tag == "<text>") && !tag.ends_with("/>") {
                     in_text += 1;
                 }
                 out.push_str(tag);
-                rest = &rest[end..];
+                rest = &rest[tag.len()..];
+                if in_text > 0 && starts_line(tag) {
+                    line_is_mixed = mixed(rest);
+                }
                 continue;
             }
             let end = rest.find('<').unwrap_or(rest.len());
             let (chunk, tail) = rest.split_at(end);
             rest = tail;
-            if in_text == 0 {
+            if in_text > 0 && line_is_mixed {
+                out.push_str(&open);
                 out.push_str(chunk);
-                continue;
-            }
-            let mut inside = false;
-            for c in chunk.chars() {
-                let other = !c.is_ascii() && !self.covers(text_font, c) && self.covers(cjk, c);
-                if other != inside {
-                    out.push_str(if other { &open } else { "</tspan>" });
-                    inside = other;
-                }
-                out.push(c);
-            }
-            if inside {
                 out.push_str("</tspan>");
+            } else {
+                out.push_str(chunk);
             }
         }
         out
@@ -211,9 +242,10 @@ impl Measure {
     fn width(&self, text: &str, size: f64, bold: bool) -> f64 {
         let weight = if bold { 700 } else { 400 };
         let mut em = 0.0;
+        let mixed = text.chars().any(|c| self.needs_cjk(c));
         let mut last: Option<(&Font, ttf_parser::Face)> = None;
         for c in text.chars() {
-            let advance = self.font(c, weight).and_then(|font| {
+            let advance = self.font(c, weight, mixed).and_then(|font| {
                 if !matches!(&last, Some((f, _)) if std::ptr::eq(*f, font)) {
                     last = Some((font, ttf_parser::Face::parse(font.data(), font.index()).ok()?));
                 }

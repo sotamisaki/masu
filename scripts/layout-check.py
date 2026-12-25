@@ -17,11 +17,13 @@ Needs `pypdfium2`. The checks:
 - titles: broken between phrases, and taken only from a heading that opens;
 - author lines: an affiliation mark never leaves its name;
 - code in notes and tables: never under 7pt;
+- faces: `academic` is serif throughout, other themes and chosen fonts stay;
 - endings, long explanations and reference lists: not cut off awkwardly;
 - diagrams: labels of 7pt or more, no line through one, a warning otherwise;
 - every example: nothing off the paper, no heading alone at the foot of a
   column, bookmarks that lead somewhere (last page fill is printed too).
 """
+import ctypes
 import math
 import re
 import subprocess
@@ -461,8 +463,58 @@ def samples(work):
         print(f"{name:44} {len(document):5}  {min(filled, 1):8.0%}  {difference:>14}")
 
 
+def faces(document):
+    """The names of the faces each page's text is set in, with that text."""
+    found = {}
+    for page in document:
+        textpage = page.get_textpage()
+        for item in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_TEXT], max_depth=8):
+            font = pdfium.raw.FPDFTextObj_GetFont(item.raw)
+            length = pdfium.raw.FPDFFont_GetBaseFontName(font, None, 0)
+            name = ctypes.create_string_buffer(length)
+            pdfium.raw.FPDFFont_GetBaseFontName(font, name, length)
+            length = pdfium.raw.FPDFTextObj_GetText(item.raw, textpage.raw, None, 0)
+            text = (ctypes.c_ushort * (length // 2 + 1))()
+            pdfium.raw.FPDFTextObj_GetText(item.raw, textpage.raw, text, length)
+            face = name.value.decode("utf-8", "replace").split("+")[-1]
+            found[face] = found.get(face, "") + bytes(text).decode("utf-16-le", "replace").rstrip("\0")
+    return found
+
+
+def typefaces(work):
+    """`academic` is Mincho and serif throughout; fonts the author chose stay."""
+    body = (
+        "---\ntitle: 題名 Title 2026\nsubtitle: 副題 Subtitle\nlanguage: ja\n"
+        "authors: [{name: 著者 Author, affiliation: 所属 Lab}]\nabstract: 概要の文 Abstract.\n"
+        "keywords: [鍵, key]\ntoc: true\n---\n\n"
+        "# 大見出し Heading\n\n## 中見出し Second\n\n### 小見出し Third\n\n"
+        "本文と*強調*と**太字**と *Latin emphasis*。脚注。[^n]\n\n[^n]: 注の文 note.\n\n"
+        "> [!NOTE]\n> 注記 note.\n\n> 引用 quote.\n\n| 表頭 Head | B |\n|--|--|\n| 値 | 1 |\n\nTable: 表題 Caption\n\n"
+        "```mermaid\nflowchart TD\n  A[原稿 Draft] -->|はい| B[出力]\n```\n"
+    )
+    used = faces(build(work, body))
+    sans = {name: text[:20] for name, text in used.items() if "Sans" in name and "Mono" not in name}
+    if sans:
+        problems.append(f"academic sets sans faces: {sans}")
+    for face, words in (("NotoSerifJP-Bold", "大見出し中見出し小見出し太字"), ("LibertinusSerif-Bold", "HeadingSecondThird")):
+        missing = [c for c in words if c not in used.get(face, "")]
+        if missing:
+            problems.append(f"not set in {face}: {''.join(missing)}")
+    if "強調" not in used.get("NotoSerifJP-Regular", ""):
+        problems.append("Japanese emphasis left the Mincho of the text")
+    if "強調" not in "".join(pages_of(build(work, body))):
+        problems.append("emphasised characters are parted in the text of the file")
+
+    chosen = faces(build(work, "---\nlanguage: ja\nfont: Source Sans 3\ncjk_font: Noto Sans JP\n---\n\n# 見出し Heading\n\n本文 text.\n"))
+    if any("Serif" in name for name in chosen):
+        problems.append(f"the fonts the author chose are overridden: {sorted(chosen)}")
+    report = faces(build(work, "---\nlanguage: ja\n---\n\n# 見出し Heading\n\n本文 text.\n", "--theme", "report"))
+    if "NotoSansJP-Bold" not in report:
+        problems.append(f"report lost its sans Japanese headings: {sorted(report)}")
+
+
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, samples):
+    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type, typefaces, samples):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))
