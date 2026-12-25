@@ -1,7 +1,7 @@
 // Shared layout for the built-in themes. `/config.typ` is generated per build
 // and only contains validated values. `auto` there means the author said nothing
 // and the theme decides.
-#import "/config.typ": balance, cfg, meta
+#import "/config.typ": balance, cfg, meta, tail-break
 
 #let japanese = cfg.lang == "ja"
 #let size = cfg.font-size
@@ -108,8 +108,11 @@
 #let diagram-image(path, alt: none, natural: 0pt, ratio: 1, label: 9pt, key: 0, narrow: none, width: auto) = {
   if width != auto { return image(path, alt: alt, width: width) }
   layout(size => {
+    // The height is that of the page, not of what is left of it: balancing the
+    // last page takes room away, and the drawing must not shrink to nothing.
+    let room = page.height - cfg.margin.top - cfg.margin.bottom
     let fitted((path, natural, ratio)) = {
-      let width = calc.min(natural, size.width, size.height * 0.8 / ratio)
+      let width = calc.min(natural, size.width, room * 0.8 / ratio)
       (path: path, width: width, label: label * (width / natural))
     }
     let chosen = fitted((path, natural, ratio))
@@ -790,6 +793,23 @@
   if parts.len() > 0 { numbering("1.1", ..parts) }
 }
 
+// A last page with only a few lines on it, the end of a section begun at the
+// foot of the page before: the section is named, so that the next layout can
+// start it on the last page.
+#let short-tail() = context {
+  let all = query(heading)
+  if all.len() < 2 { return }
+  let (end, start) = (here().position(), all.last().location().position())
+  let height = page.height - cfg.margin.top - cfg.margin.bottom
+  let used = (end.y - cfg.margin.top) / height
+  let left = (page.height - cfg.margin.bottom - start.y) / height
+  // Only from the last column, so that no more than its foot is left empty.
+  let last-column = cfg.columns == 1 or start.x > page.width * (1 - 1 / cfg.columns)
+  if end.page == start.page + 1 and used < 0.2 and left < 0.45 and last-column [
+    #metadata(all.len()) <masu-short-tail>
+  ]
+}
+
 // ---------------------------------------------------------------------------
 // Page, text and element rules.
 
@@ -838,7 +858,12 @@
   )
 
   set heading(numbering: if cfg.number-headings { heading-number } else { none })
+  // A short last section that would be cut across the last break is moved
+  // whole; see `short-tail` below.
   show heading: it => context {
+    if tail-break > 0 and query(selector(heading).before(it.location())).len() == tail-break {
+      colbreak(weak: true)
+    }
     // Levels arrive as places in the outline: a paper written from "##" has
     // its sections at the first.
     let rank = calc.max(it.level - first-level, 0)
@@ -969,6 +994,12 @@
   set bibliography(title: if japanese { auto } else { t.references-title })
   show bibliography: set par(first-line-indent: 0pt, justify: false)
   show bibliography: set text(size: 0.92em)
+  // An entry is not cut in two, and a short list is read as one piece.
+  show bibliography: it => {
+    set grid.cell(breakable: false)
+    // The space over its heading is lost inside a block, so it is given outside.
+    block(width: 100%, above: size * t.heading-above.first(), keep-together(it, share: 0.35))
+  }
 
   if has-title-block {
     if cfg.columns > 1 {
@@ -987,6 +1018,7 @@
     }
   }
   body
+  short-tail()
   // Sized by the engine to even out the columns of the last page.
   if balance > 0pt {
     place(bottom, float: true, scope: "parent", block(width: 100%, height: balance))

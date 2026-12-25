@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use typst::foundations::{Bytes, Datetime, Smart};
 use typst::introspection::{Introspector, MetadataElem};
+use typst::layout::{Frame, FrameItem};
 
 const MAX_PAGES: usize = 5000;
 
@@ -226,30 +227,65 @@ fn typeset(
     config: &str,
     balance: bool,
 ) -> Typeset {
-    let mut run = |spacer: u32| {
-        let config = format!("{config}#let balance = {spacer}pt\n");
+    let mut tail = 0;
+    let mut run = |spacer: u32, tail: usize| {
+        let config = format!("{config}#let balance = {spacer}pt\n#let tail-break = {tail}\n");
         files.insert("/config.typ".into(), Bytes::from_string(config));
         let world = MemoryWorld::new(files.clone(), fonts.clone(), timestamp);
         typst::compile::<typst_layout::PagedDocument>(&world)
     };
-    let mut best = run(0);
+    let mut best = run(0, tail);
     let Ok(document) = &best.output else { return best };
     let pages = document.pages().len();
+    // A few lines alone on the last page: once more, with their section moved
+    // there whole. Kept only if that costs no page.
+    if let Some(Some(heading)) = marked(document, "masu-short-tail").first() {
+        let attempt = run(0, *heading);
+        if attempt.output.as_ref().is_ok_and(|d| d.pages().len() == pages) {
+            (tail, best) = (*heading, attempt);
+        }
+    }
+    let Ok(document) = &best.output else { return best };
     let Some(last) = document.pages().last() else { return best };
     if !balance || pages > MAX_PAGES {
         return best;
     }
+    // Balancing takes room away, and an image given less room than it needs is
+    // made smaller, down to nothing. No image may change size.
+    let images = image_sizes(document);
     let (mut low, mut high) = (0_u32, last.frame.height().to_pt() as u32);
     while low + 1 < high {
         let middle = u32::midpoint(low, high);
-        let attempt = run(middle);
-        if attempt.output.as_ref().is_ok_and(|d| d.pages().len() == pages) {
+        let attempt = run(middle, tail);
+        if attempt.output.as_ref().is_ok_and(|d| d.pages().len() == pages && image_sizes(d) == images) {
             (low, best) = (middle, attempt);
         } else {
             high = middle;
         }
     }
     best
+}
+
+/// The size of every image on every page, in no particular order.
+fn image_sizes(document: &typst_layout::PagedDocument) -> Vec<(i64, i64)> {
+    fn walk(frame: &Frame, sizes: &mut Vec<(i64, i64)>) {
+        for (_, item) in frame.items() {
+            match item {
+                FrameItem::Group(group) => walk(&group.frame, sizes),
+                // In thousandths of a point, so that rounding is no change.
+                FrameItem::Image(_, size, _) => {
+                    sizes.push(((size.x.to_pt() * 1000.0) as i64, (size.y.to_pt() * 1000.0) as i64));
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut sizes = Vec::new();
+    for page in document.pages() {
+        walk(&page.frame, &mut sizes);
+    }
+    sizes.sort_unstable();
+    sizes
 }
 
 /// How many level-1 headings there are, wherever they stand.

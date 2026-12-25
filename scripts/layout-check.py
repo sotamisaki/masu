@@ -16,8 +16,11 @@ Needs `pypdfium2`. The checks:
 - tables of long names: nothing leaves the text block and no text is lost;
 - titles: broken between phrases, and taken only from a heading that opens;
 - author lines: an affiliation mark never leaves its name;
-- code in notes and tables: never under 7pt.
+- code in notes and tables: never under 7pt;
+- endings, long explanations and reference lists: not cut off awkwardly;
+- diagrams: labels of 7pt or more, no line through one, a warning otherwise.
 """
+import math
 import re
 import subprocess
 import sys
@@ -96,6 +99,84 @@ def keeping(work):
             problems.append(f"table note parted from the last row at offset {offset}")
 
 
+def pagination(work):
+    """Endings, long explanations and reference lists break where they read well."""
+    long = "where zqxexplain is the value, " + "and the account of it goes on at length " * 6 + "to the end."
+    for offset in range(20, 56):
+        # The filler ends in its own paragraph: one that runs into an equation
+        # is held to it, and a page of it cannot move.
+        pages = pages_of(build(work, "x\\\n" * offset + f"x\n\nLead.\n\n$$ a = b $$\n\n{long}\n"))
+        if not any("zqxexplain" in p and "=" in p for p in pages):
+            problems.append(f"equation parted from the start of a long explanation at offset {offset}")
+
+    sentence = "Reproducible typesetting depends on every input being named and local. "
+    items = "".join(f"{i}. zqitem{i} compare the two files line by line.\n" for i in range(1, 7))
+    for columns in (1, 2):
+        for count in range(40, 110, 2):
+            markdown = (
+                f"---\ncolumns: {columns}\n---\n\n## One\n\n" + (sentence + "\n\n") * count
+                + f"## Zqtail\n\nWhen they differ:\n\n{items}"
+            )
+            pages = pages_of(build(work, markdown))
+            # A few items left alone on the last page, under a heading that
+            # would have fitted there with them.
+            if len(pages) > 1 and "Zqtail" not in pages[-1] and 0 < pages[-1].count("zqitem") <= 3:
+                problems.append(f"a short ending is cut off, {columns} columns, {count} paragraphs")
+
+    (work / "r.bib").write_text("".join(
+        f"@book{{k{i}, author = {{Example, Author{i}}}, title = {{Zqref{i} on keeping a list of works whole}}, "
+        f"publisher = {{Example Press}}, year = {{200{i}}}}}\n" for i in range(5)
+    ))
+    cited = "".join(f"[@k{i}]" for i in range(5))
+    for columns in (1, 2):
+        for offset in range(20, 56, 2):
+            markdown = (
+                f"---\ncolumns: {columns}\nbibliography: r.bib\nbalance_columns: false\n---\n\n"
+                + "x\\\n" * offset + f"x {cited}\n"
+            )
+            found = [p.count("Zqref") for p in pages_of(build(work, markdown))]
+            if sorted(found)[-1] != 5:
+                problems.append(f"a short reference list is split at offset {offset}: {found}")
+
+
+def diagrams(work):
+    """Labels of a chart stay legible, and a line never shows through one."""
+    chart = (
+        "flowchart LR\n  A[出力が異なる] --> B{同じ計算機でも<br/>異なるか}\n  B -- はい --> T[時刻・乱数]\n"
+        "  B -- いいえ --> C{フォントが<br/>異なるか}\n  C -- はい --> F[フォント解決]\n  C -- いいえ --> D[その他]\n"
+    )
+    for columns in (1, 2):
+        for direction in ("LR", "TD"):
+            source = chart.replace("LR", direction)
+            markdown = f"---\ncolumns: {columns}\nlanguage: ja\n---\n\n```mermaid\n{source}```\n\nFigure: 図。{{#fig:a}}\n"
+            page = next(p for p in build(work, markdown) if "時刻" in p.get_textpage().get_text_range())
+            text = page.get_textpage()
+            size = printed_size(text, text.get_text_range().find("時刻"))
+            if size < 6.99:
+                problems.append(f"diagram labels print at {size:.1f}pt, {direction}, {columns} columns")
+            # Just above and below the words, where a line through the label
+            # would show, the ground is white.
+            bitmap = page.render(scale=8, grayscale=True)
+            found = text.search("いいえ").get_next()
+            if found is None:
+                problems.append(f"a label is missing, {direction}, {columns} columns: {text.get_text_range()!r}")
+                continue
+            boxes = [text.get_charbox(found[0] + i) for i in range(found[1])]
+            left, right = min(b[0] for b in boxes), max(b[2] for b in boxes)
+            bottom, top = min(b[1] for b in boxes), max(b[3] for b in boxes)
+            height = page.get_height()
+            middle = int((height - (bottom + top) / 2) * 8)
+            for x in (int(left * 8) - 4, int(right * 8) + 4):
+                if min(bitmap.buffer[y * bitmap.stride + x] for y in range(middle - 8, middle + 9)) < 200:
+                    problems.append(f"a line runs into a label, {direction}, {columns} columns")
+                    break
+    chain = " --> ".join(f"N{i}[A rather long step number {i}]" for i in range(14))
+    (work / "a.md").write_text(f"```mermaid\nflowchart LR\n  {chain}\n```\n")
+    run = subprocess.run([MASU, "build", "a.md", "-o", "a.pdf", "--no-manifest"], cwd=work, capture_output=True, text=True)
+    if "diagram-text-too-small" not in run.stderr or "a.md:1" not in run.stderr:
+        problems.append(f"an unreadable diagram is not reported: {run.stderr[:200]}")
+
+
 def fits(work):
     """Nothing held in one piece may run off the page or lose a line."""
     cell = "Reproducible typesetting depends on every input being named. " * 9
@@ -165,6 +246,13 @@ def kinsoku(work):
                 line = line.strip()
                 if line and (line[0] in NO_START or line[-1] in NO_END):
                     problems.append(f"kinsoku, {theme}: {line[:8]}…{line[-8:]}")
+
+
+def printed_size(text, index):
+    """The size a character is printed at, scaling included."""
+    matrix = pdfium.raw.FS_MATRIX()
+    pdfium.raw.FPDFText_GetMatrix(text, index, matrix)
+    return pdfium.raw.FPDFText_GetFontSize(text, index) * math.hypot(matrix.c, matrix.d)
 
 
 def boxes(page, word):
@@ -289,12 +377,12 @@ def small_type(work):
         at = content.find(word)
         if at < 0:
             problems.append(f"{word} is not on the first page")
-        elif pdfium.raw.FPDFText_GetFontSize(text, at + 1) < 6.99:
+        elif printed_size(text, at + 1) < 6.99:
             problems.append(f"{word} is set under 7pt")
 
 
 with tempfile.TemporaryDirectory() as directory:
-    for check in (tables, keeping, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type):
+    for check in (tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning, inside_the_page, titles, author_lines, small_type):
         check(Path(directory))
 print("\n".join(problems) or "layout checks passed")
 sys.exit(bool(problems))

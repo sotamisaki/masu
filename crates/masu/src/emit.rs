@@ -91,6 +91,15 @@ fn explains(block: Option<&Block>) -> bool {
         || ["\u{3053}\u{3053}\u{3067}", "\u{305f}\u{3060}\u{3057}"].iter().any(|w| text.starts_with(w))
 }
 
+/// Whether a paragraph runs over more than a few lines of a column. Characters
+/// written without spaces are twice as wide as the others.
+fn long(block: &Block) -> bool {
+    let Block::Paragraph(i) = block else { return false };
+    let mut text = String::new();
+    plain(i, &mut text);
+    text.chars().map(|c| if is_cjk(c) { 2 } else { 1 }).sum::<usize>() > 220
+}
+
 /// For blocks that open with a short run of equations followed by their
 /// explanation, the position of the explanation.
 fn explained(blocks: &[Block]) -> Option<usize> {
@@ -342,14 +351,23 @@ impl Emitter<'_> {
                     // A sticky block does not hold on to an equation here, so
                     // they go into one block, closed after the paragraph.
                     let end = n + explained(&blocks[n..]).unwrap_or_default();
-                    let onward = match &blocks[end] {
-                        Block::Paragraph(i) => leads_in(i, blocks.get(end + 1)),
-                        _ => false,
-                    };
-                    let sticky = if onward { "(sticky: true)" } else { "" };
-                    let _ = writeln!(out, "#keep-together{sticky}[");
-                    self.block(block, out);
-                    closing = Some(end);
+                    // Held whole, a long explanation leaves a hole before it
+                    // when the group moves on. The equations then only hold on
+                    // to its first lines.
+                    if long(&blocks[end]) {
+                        out.push_str("#block(width: 100%, sticky: true, breakable: false)[\n");
+                        self.block(block, out);
+                        closing = Some(end - 1);
+                    } else {
+                        let onward = match &blocks[end] {
+                            Block::Paragraph(i) => leads_in(i, blocks.get(end + 1)),
+                            _ => false,
+                        };
+                        let sticky = if onward { "(sticky: true)" } else { "" };
+                        let _ = writeln!(out, "#keep-together{sticky}[");
+                        self.block(block, out);
+                        closing = Some(end);
+                    }
                 }
                 Block::Table { caption: None, label: None, .. }
                     if matches!(n.checked_sub(1).and_then(|p| blocks.get(p)), Some(Block::Table { .. })) =>
