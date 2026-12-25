@@ -13,9 +13,10 @@ abstract: |
   A document that cannot be rebuilt cannot be checked. We describe a small
   protocol for measuring whether a build pipeline returns the same bytes for
   the same inputs, and apply it to four invented pipelines over 120 documents
-  each. In this illustration, pipelines that resolve fonts from the host differ
-  on 61 percent of documents when moved between machines, whereas pipelines
-  that declare every input differ on none. We separate the causes, give a
+  each. In this illustration, a pipeline that resolves fonts from the host
+  still differs on 61 percent of documents when moved between machines with its
+  clock fixed, whereas the pipeline that declares every input differs on none.
+  We separate the causes, give a
   simple model for the probability that a build survives a move, and discuss
   what the measurement does not show. All authors, data and references are
   fictional and exist only to exercise typesetting.
@@ -152,8 +153,11 @@ Table: Design of the four pipelines compared. {#tbl:pipelines}
 
 Each pipeline renders 120 documents: 40 short notes, 40 articles with equations
 and tables, and 40 reports with figures. Every document is built in three
-environments, which differ in operating system and installed fonts. The full
-design therefore has $4 \times 120 \times 3 = 1440$ builds.
+environments, which differ in operating system and installed fonts, and a
+second time in the first of them. Comparing environments takes
+$4 \times 120 \times 3 = 1440$ builds and the repeat another
+$4 \times 120 = 480$, which makes $4 \times 120 \times (2 + 1 + 1) = 1920$
+builds in all.
 
 A build that fails is recorded separately and excluded from @eq:rate. We fix the
 locale in all environments, since locale affects date formatting and sorting and
@@ -166,11 +170,14 @@ the others. Files are compared by their SHA-256 digest. A minimal driver is:
 
 ```sh
 for doc in corpus/*.md; do
-  for env in linux macos windows; do
-    run-in "$env" build "$doc" -o "out/$env/$(basename "$doc" .md).pdf"
+  name=$(basename "$doc" .md)
+  for run in linux linux-2 macos windows
+  do
+    run-in "${run%-2}" build "$doc" \
+      -o "out/$run/$name.pdf"
   done
 done
-sha256sum out/*/*.pdf | sort > digests.txt
+sha256sum out/*/*.pdf > digests.txt
 ```
 
 The driver is deliberately plain. It records nothing about the machine beyond
