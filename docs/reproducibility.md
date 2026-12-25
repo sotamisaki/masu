@@ -40,9 +40,9 @@ with `verify --rebuild` (`scripts/reproducibility.sh`).
 
 | Document | SHA-256 |
 |---|---|
-| `examples/features` (academic) | `724ac6eff293c64ad7ea75da8d0df8e7758095f6b02307efe94be733fe0eeb8a` |
-| `examples/japanese` (academic) | `036140c4798c76a00073d9d661884efd683a8bd9930fa6b04eb168f3a77cf791` |
-| `examples/specification` (specification) | `b4639be55ac180ca57fc1940d9b78a286efd5acfdb4d53d3c203f4c284c59f3b` |
+| `examples/features` (academic) | `685392f62a183870dac7acb099a60a20906294422945d32f11425051124b2fdf` |
+| `examples/japanese` (academic) | `34b4bc295b09d19aec41e4b64741bbd3a1980da956415b98eb743c9a024096b3` |
+| `examples/specification` (specification) | `76b597fba460da0921008192c8bd4d5b5781a39c769add3202eed7858b92ac3d` |
 
 All three hashes were identical in every environment below.
 
