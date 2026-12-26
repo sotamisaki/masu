@@ -1,53 +1,53 @@
 ---
-title: Mermaid の図を含む文書
-language: ja
+title: A Document with Mermaid Diagrams
+language: en
 toc: false
 ---
 
-# 処理の流れ
+# Flow
 
-```` ```mermaid ```` のコードブロックは、ビルド時に図になる（@fig:flow）。
-SVG ファイルを用意する必要はなく、ブラウザもネットワークも使わない。
+A ```` ```mermaid ```` code block becomes a diagram when the document is built
+(@fig:flow). No SVG file is needed, and neither is a browser or the network.
 
 ```mermaid
 flowchart TD
-  A[原稿 Markdown] --> B{図がある?}
-  B -->|はい| C[図を描画]
-  B -->|いいえ| D[組版]
+  A[Markdown manuscript] --> B{Any diagrams?}
+  B -->|Yes| C[Draw them]
+  B -->|No| D[Typeset]
   C --> D
   D --> E([PDF])
 ```
 
-Figure: ビルドの流れ {#fig:flow}
+Figure: How a build proceeds {#fig:flow}
 
-# やり取り
+# Exchange
 
-キャプションの行を付けると、番号が振られて参照できる（@fig:sequence）。
+With a caption line, a diagram is numbered and can be referred to (@fig:sequence).
 
 ```mermaid {width=85%}
 sequenceDiagram
-  participant U as 利用者
+  participant U as Author
   participant M as Masu
   participant T as Typst
   U->>M: masu build
-  M->>M: 図を描画
-  M->>T: 本文と図
-  T-->>M: ページ
+  M->>M: Draw diagrams
+  M->>T: Text and diagrams
+  T-->>M: Pages
   M-->>U: PDF
 ```
 
-Figure: 図を含む文書のビルド {#fig:sequence}
+Figure: Building a document with diagrams {#fig:sequence}
 
-# 状態
+# States
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> 下書き
-  下書き --> レビュー : 提出
-  レビュー --> 公開 : 承認
-  レビュー --> 下書き : 差し戻し
-  公開 --> [*]
+  [*] --> Draft
+  Draft --> Review : submit
+  Review --> Published : approve
+  Review --> Draft : return
+  Published --> [*]
 ```
 
-Figure: 文書の状態 {#fig:state}
+Figure: States of a document {#fig:state}
