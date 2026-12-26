@@ -683,7 +683,9 @@ impl Parser {
         match env.as_str() {
             "cases" => {
                 let rows = self.rows(&env)?;
-                let body: Vec<String> = rows.into_iter().map(|r| arg(r.join(" & "))).collect();
+                // LaTeX sets the condition a quad from the value; alignment alone
+                // would set them touching.
+                let body: Vec<String> = rows.into_iter().map(|r| arg(r.join(" & quad "))).collect();
                 Ok(format!("cases({})", body.join(", ")))
             }
             "aligned" | "align" | "align*" | "split" | "gathered" | "gather" | "gather*" | "equation"
@@ -729,6 +731,7 @@ mod tests {
             (r"a->b", "a - > b"),
             (r"\sqrt[3]{x}", "root(3, x)"),
             (r"ab", "a b"),
+            (r"\begin{cases} a & b \\ c \end{cases}", "cases(a & quad b, c)"),
         ] {
             assert_eq!(convert(latex).unwrap().typst, typst, "{latex}");
         }
