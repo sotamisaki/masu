@@ -22,10 +22,10 @@ crates.io and Homebrew are not published automatically; see
 
 ```sh
 git switch main && git pull --ff-only
+# What changed must be in CHANGELOG.md, under "## Unreleased".
 python3 scripts/version.py set 0.2.0 --date "$(date +%F)"   # writes every copy
-# Under "## 0.2.0 - <date>" in CHANGELOG.md, say what changed.
 sh scripts/check.sh
-git commit -am "chore: release 0.2.0" && git push
+git commit -am "chore: release version 0.2.0 to registries" && git push
 # Wait for CI on main to pass for this commit.
 git tag v0.2.0 && git push origin v0.2.0
 ```
