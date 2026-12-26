@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Turn prebuilt executables into release archives, wheels and npm tarballs.
 
-usage: package.py [--bin-dir dist/bin] [--out dist]
+usage: package.py [--bin-dir dist/bin] [--out dist] [--require-all]
 
+<out>/THIRD_PARTY_LICENSES, written by licenses.py, goes into every package.
 Executables are read from <bin-dir>/masu-<target>[.exe]. Only targets that
-are present are packaged. Archives are deterministic: fixed times, owners and
-ordering, so the same inputs give the same bytes.
+are present are packaged; --require-all, which CI and releases use, fails
+unless all six released targets are there and are what their names say.
+Archives are deterministic: fixed times, owners and ordering, so the same
+inputs give the same bytes.
 """
 import argparse
 import base64
@@ -15,13 +18,17 @@ import io
 import json
 import os
 import shutil
+import sys
 import tarfile
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-VERSION = "0.1.0"
+sys.path.insert(0, str(Path(__file__).parent))
+import version  # noqa: E402
+
+ROOT = version.ROOT
+VERSION = version.current()
 EPOCH = int(os.environ.get("SOURCE_DATE_EPOCH", "315532800"))  # 1980-01-01, the ZIP minimum
 
 # target -> (wheel platform tag, npm os, npm cpu)
@@ -37,11 +44,56 @@ TARGETS = {
     "aarch64-pc-windows-gnullvm": ("win_arm64", "win32", "arm64"),
 }
 
+# The targets of a release: one per wheel and npm platform package.
+RELEASE = (
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+)
+
 Entry = tuple[str, bytes, int]  # name, content, unix mode
 
 
 def text(path: Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
+
+
+def executable_path(bin_dir: Path, target: str) -> Path:
+    return bin_dir / f"masu-{target}{'.exe' if 'windows' in target else ''}"
+
+
+def built_for(binary: bytes) -> str | None:
+    """The system and processor an executable's header names."""
+    if binary[:4] == b"\x7fELF" and len(binary) > 20:
+        cpu = {0x3E: "x64", 0xB7: "arm64"}.get(int.from_bytes(binary[18:20], "little"))
+        return cpu and f"linux-{cpu}"
+    if binary[:4] == b"\xcf\xfa\xed\xfe":
+        cpu = {0x01000007: "x64", 0x0100000C: "arm64"}.get(int.from_bytes(binary[4:8], "little"))
+        return cpu and f"darwin-{cpu}"
+    if binary[:2] == b"MZ" and len(binary) > 64:
+        at = int.from_bytes(binary[60:64], "little")
+        if binary[at:at + 4] == b"PE\0\0":
+            cpu = {0x8664: "x64", 0xAA64: "arm64"}.get(int.from_bytes(binary[at + 4:at + 6], "little"))
+            return cpu and f"win32-{cpu}"
+    return None
+
+
+def require_all(bin_dir: Path, targets: tuple[str, ...] = RELEASE) -> None:
+    wrong = []
+    for target in targets:
+        path = executable_path(bin_dir, target)
+        if not path.is_file():
+            wrong.append(f"{path.name} is missing")
+            continue
+        _, os_name, cpu = TARGETS[target]
+        found = built_for(path.read_bytes())
+        if found != f"{os_name}-{cpu}":
+            wrong.append(f"{path.name} is not a {os_name} {cpu} executable (found {found or 'something else'})")
+    if wrong:
+        raise SystemExit("incomplete set of executables: " + "; ".join(wrong))
 
 
 def write_tar(path: Path, entries: list[Entry]) -> None:
@@ -83,7 +135,8 @@ def archive(out: Path, target: str, exe: str, binary: bytes, notices: bytes) -> 
 
 def wheel(out: Path, tag: str, exe: str, binary: bytes, notices: bytes) -> None:
     package = ROOT / "packages/python"
-    info = f"masu-{VERSION}.dist-info"
+    release = version.pep440(VERSION)
+    info = f"masu-{release}.dist-info"
     entries: list[Entry] = [
         (f"masu/{name}", text(package / "masu" / name), 0o644)
         for name in ("__init__.py", "__main__.py", "py.typed")
@@ -91,7 +144,7 @@ def wheel(out: Path, tag: str, exe: str, binary: bytes, notices: bytes) -> None:
     entries.append((f"masu/bin/{exe}", binary, 0o755))
     metadata = (
         "Metadata-Version: 2.4\nName: masu\n"
-        f"Version: {VERSION}\n"
+        f"Version: {release}\n"
         "Summary: A portable, reproducible document compiler for humans and AI agents.\n"
         "License-Expression: MIT\nLicense-File: LICENSE\nLicense-File: THIRD_PARTY_LICENSES\n"
         "Requires-Python: >=3.9\n"
@@ -111,7 +164,7 @@ def wheel(out: Path, tag: str, exe: str, binary: bytes, notices: bytes) -> None:
         for name, data, _ in sorted(entries)
     ) + f"{info}/RECORD,,\n"
     entries.append((f"{info}/RECORD", record.encode(), 0o644))
-    write_zip(out / f"masu-{VERSION}-py3-none-{tag}.whl", entries)
+    write_zip(out / f"masu-{release}-py3-none-{tag}.whl", entries)
 
 
 def npm_platform(out: Path, os_name: str, cpu: str, exe: str, binary: bytes, notices: bytes) -> None:
@@ -146,16 +199,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bin-dir", type=Path, default=ROOT / "dist/bin")
     parser.add_argument("--out", type=Path, default=ROOT / "dist")
+    parser.add_argument("--require-all", action="store_true")
     args = parser.parse_args()
-    notices = text(ROOT / "dist/THIRD_PARTY_LICENSES")
+    # A version that one package spells differently would only show after upload.
+    version.check()
+    if args.require_all:
+        require_all(args.bin_dir)
+    notices = text(args.out / "THIRD_PARTY_LICENSES")
     for sub in ("release", "python", "npm"):
         shutil.rmtree(args.out / sub, ignore_errors=True)
         (args.out / sub).mkdir(parents=True)
 
-    def executable(target: str) -> Path:
-        return args.bin_dir / f"masu-{target}{'.exe' if 'windows' in target else ''}"
-
-    present = [target for target in TARGETS if executable(target).exists()]
+    targets = RELEASE if args.require_all else TARGETS
+    present = [target for target in targets if executable_path(args.bin_dir, target).exists()]
     # Windows targets of different toolchains share a wheel and an npm package
     # name; the last one listed provides them.
     provides = {TARGETS[target][0]: target for target in present}
@@ -163,7 +219,7 @@ def main() -> None:
     def one(target: str) -> None:
         tag, os_name, cpu = TARGETS[target]
         exe = "masu.exe" if "windows" in target else "masu"
-        binary = executable(target).read_bytes()
+        binary = executable_path(args.bin_dir, target).read_bytes()
         archive(args.out / "release", target, exe, binary, notices)
         if provides[tag] == target:
             wheel(args.out / "python", tag, exe, binary, notices)

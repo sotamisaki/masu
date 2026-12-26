@@ -2,7 +2,7 @@
 
 The wheel contains the `masu` executable and a thin wrapper that runs it, so
 output is byte-identical to the command line. Python 3.9+. No dependencies. Not
-on PyPI yet: `pip install dist/python/masu-0.1.0-*<your platform>.whl`.
+on PyPI yet: `pip install dist/python/masu-*<your platform>.whl`.
 
 ```python
 import masu

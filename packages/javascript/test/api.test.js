@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 
 // MASU_PACKAGE points at an installed copy when testing the packed tarballs.
-const { build, check, verify, themes, MasuError } = await import(process.env.MASU_PACKAGE ?? "../index.js");
+// An absolute Windows path is not something `import` accepts.
+const installed = process.env.MASU_PACKAGE ?? "../index.js";
+const { build, check, verify, themes, MasuError } = await import(
+  isAbsolute(installed) ? pathToFileURL(installed).href : installed
+);
 
 test("build, verify and structured errors", async (t) => {
   const cwd = await mkdtemp(join(tmpdir(), "masu-js-"));
