@@ -56,8 +56,8 @@ jobs:
           release=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             # HEAD is the merge commit; its first parent is the base.
-            changed=$(git diff --name-only HEAD^1 HEAD)
-            grep -qE '^(\.github/|packages/|bundle/|Cargo\.(toml|lock)$|crates/[^/]+/Cargo\.toml$|rust-toolchain|scripts/(package|bundle|licenses)\.py$|scripts/verify-packages\.sh$)' <<<"$changed" || release=false
+            release=$(git diff --name-only --no-renames HEAD^1 HEAD | python3 scripts/ci-scope.py)
+            release=${release#release=}
           fi
           echo "release=$release" >>"$GITHUB_OUTPUT"
           echo "Release builds and packaging: $release" >>"$GITHUB_STEP_SUMMARY"
@@ -87,6 +87,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: npx --yes --package typescript@5.9.3 tsc --noEmit --strict --module nodenext packages/javascript/index.d.ts
       - run: mkdir -p dist && python3 scripts/licenses.py dist/THIRD_PARTY_LICENSES
+      - name: Script tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests
       - name: Drop Masu's own build output before caching
         if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
         run: cargo clean --locked -p masu -p masu-cli
@@ -155,6 +157,18 @@ jobs:
           mkdir -p out hashes
           if [ "$PROFILE" = release ]; then cp "$built" "out/masu-$TARGET${exe#masu}"; fi
           sh scripts/reproducibility.sh "$built" "$PWD/examples" "$PWD/target/repro" | tee "hashes/hashes-$TARGET.txt"
+      - if: matrix.target == 'x86_64-unknown-linux-musl'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Python and JavaScript packages
+        # Against the executable checked above, so that a change to what it
+        # prints is caught even when nothing is packaged.
+        if: matrix.target == 'x86_64-unknown-linux-musl'
+        run: |
+          export MASU_BINARY="$PWD/target/$TARGET/$PROFILE/masu" PYTHONDONTWRITEBYTECODE=1
+          (cd packages/python && python3 -m unittest discover -s tests)
+          node --test packages/javascript/test/api.test.js
       - name: Layout rules
         if: matrix.target == 'x86_64-unknown-linux-musl'
         run: |

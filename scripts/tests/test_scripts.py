@@ -1,5 +1,5 @@
-"""The scripts themselves: what they do when something fails, and how many jobs
-they run."""
+"""The scripts themselves: what they do when something fails, how many jobs they
+run, and which changes CI may check without release builds."""
 import importlib.util
 import os
 import shutil
@@ -22,6 +22,7 @@ def load(name):
 
 sys.dont_write_bytecode = True
 jobs = load("jobs")
+scope = load("ci-scope")
 SHELLS = [shell for shell in ("sh", "bash") if shutil.which(shell)]
 GIB = 2**30
 
@@ -164,6 +165,32 @@ class Jobs(unittest.TestCase):
                 env=os.environ | {"MASU_JOBS": asked}, capture_output=True, text=True,
             )
             self.assertEqual((run.returncode, run.stdout), (status, printed), run.stderr)
+
+
+class Scope(unittest.TestCase):
+    def test_what_is_distributed_is_packaged(self):
+        for path in (
+            "README.md", "LICENSE", "licenses/LICENSE-NotoCJK.txt", "assets/fonts.sha256",
+            "crates/masu/build.rs", "crates/masu/Cargo.toml", "Cargo.toml", "Cargo.lock",
+            "rust-toolchain.toml", ".cargo/config.toml", "scripts/package.py", "scripts/bundle.py",
+            "scripts/licenses.py", "scripts/fetch-fonts.sh", "scripts/verify-packages.sh",
+            "scripts/ci-scope.py", "packages/python/masu/__init__.py", "packages/javascript/index.js",
+            "bundle/setup.sh", "skills/masu/SKILL.md", ".github/workflows/ci.yml", "something-new",
+        ):
+            with self.subTest(path):
+                self.assertTrue(scope.release([path]))
+                self.assertTrue(scope.release(["docs/cli.md", path]))
+
+    def test_what_the_tests_cover_is_not(self):
+        self.assertFalse(scope.release([
+            "crates/masu/src/emit.rs", "crates/masu-cli/src/main.rs", "crates/masu/tests/engine.rs",
+            "crates/masu/themes/common.typ", "docs/cli.md", "examples/academic/english-single/paper.pdf",
+            "scripts/layout-check.py", "scripts/tests/test_scripts.py", "CHANGELOG.md",
+        ]))
+
+    def test_an_unknown_change_is_packaged(self):
+        self.assertTrue(scope.release([]))
+        self.assertTrue(scope.release([""]))
 
 
 if __name__ == "__main__":

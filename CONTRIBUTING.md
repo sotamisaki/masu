@@ -14,13 +14,16 @@ runs one part of it:
 | `test` | all Rust tests |
 | `test-layout [name]` | layout rules on finished PDFs, all or the named ones |
 | `test-repro` | every example built repeatedly, byte for byte |
+| `test-scripts` | the scripts themselves: failed builds, job counts, CI scope |
+| `test-wrappers` | the Python and JavaScript packages against the build |
 | `test-all` | the same as `check.sh` |
 | `bench` | times the builds on this machine |
 
 None of them needs a release build: the development build draws the same bytes.
 Set `MASU` to check another executable, and `MASU_JOBS` to choose how many
-builds run at once (by default one per processor, at most 8 and at most one per
-GiB of memory).
+builds run at once: a whole number from 1, more than 64 taken as 64. By default
+one per processor the process may use, at most 8 and at most one per 512 MiB of
+free memory, with the limits of a container counted (`scripts/jobs.py`).
 
 - A change that alters output bytes (dependencies, themes, emitter) is expected
   to change the hashes; say so in the changelog.
@@ -33,9 +36,13 @@ GiB of memory).
 
 | Run | Tests and reproducibility on six targets | Release builds and packages | Cache |
 |---|---|---|---|
-| pull request | yes | only if it touches dependencies, packaging or workflows | read |
+| pull request | yes | unless it only touches what `scripts/ci-scope.py` lists | read |
 | push to `main` | yes | yes | read and written |
 | `v*` tag or manual run | yes | yes | none |
+
+A pull request that changes only the engine, themes, tests, documentation or
+examples skips them; a file the script does not know does not. The Python and
+JavaScript packages are tested against the development build either way.
 
 Newer pushes to a pull request cancel the older run; runs of `main` and tags are
 never cancelled. Caches hold crates, built dependencies and fonts, never Masu's
