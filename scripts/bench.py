@@ -10,11 +10,15 @@ release build, `check.sh` and each number of jobs in `--jobs`; it takes many
 minutes. Builds from nothing go to a directory of their own, so the cache in
 `target` is left alone.
 
+`sh scripts/dev.sh bench` runs it on the development build; name a release
+build in MASU to time what is distributed.
+
 Timings depend on the machine and on what else it is doing: compare only
 figures taken one after the other. Peak memory is that of the largest process
 (not available on Windows).
 """
 import argparse
+import importlib.util
 import json
 import os
 import platform
@@ -92,11 +96,14 @@ def main():
     parser.add_argument("--jobs", default="1,2,4,8", help="job counts to compare with --full")
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
+    # The layout checks are timed with this Python: say so now, not minutes in.
+    if not importlib.util.find_spec("pypdfium2"):
+        sys.exit("pypdfium2 is missing: run `sh scripts/dev.sh bench`, which has it")
     masu = str(Path(args.masu).resolve())
     load = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
     machine = {
         "system": platform.system(), "machine": platform.machine(), "processors": os.cpu_count(),
-        "load_at_start": load, "runs": args.runs,
+        "load_at_start": load, "runs": args.runs, "executable": masu,
         "rustc": subprocess.run(["rustc", "--version"], cwd=ROOT, capture_output=True, text=True).stdout.strip(),
     }
     print(", ".join(f"{k} {v}" for k, v in machine.items()))
