@@ -3,8 +3,12 @@
 #
 # usage: examples.sh <masu>
 set -eu
-bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-jobs=$(sh "$(dirname "$0")/jobs.sh")
+directory=$(cd "$(dirname "$1")" && pwd)
+bin=$directory/$(basename "$1")
+[ -x "$bin" ] || { echo "not an executable: $1" >&2; exit 2; }
+python=python3
+"$python" -c '' >/dev/null 2>&1 || python=python
+jobs=$("$python" "$(dirname "$0")/jobs.py")
 list=$(mktemp)
 trap 'rm -f "$list"' EXIT
 cd "$(dirname "$0")/../examples"

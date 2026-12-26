@@ -58,6 +58,8 @@ build() {
     for input in "$doc" "$full" "$doc"; do
         "$bin" build "$input" "$@" -o "$out" </dev/null >/dev/null
         sum=$(hash "$out")
+        # An empty sum three times over would look like three equal builds.
+        [ -n "$sum" ] || { echo "NOT HASHED: $doc" >&2; exit 1; }
         if [ -n "$first" ] && [ "$sum" != "$first" ]; then
             echo "NOT REPRODUCIBLE: $doc" >&2
             exit 1
@@ -139,9 +141,10 @@ for doc in features/paper.md japanese/paper.md title-rules/ruled.md; do
         add "$name" "$doc" "${doc%.md}--$theme.pdf" "$theme" - --theme "$theme"
     done
 done
+parallel=$("$python" "$(dirname "$self")/jobs.py")
 status=0
 tr '\n' '\0' <"$work/jobs" |
-    xargs -0 -n 1 -P "$(sh "$(dirname "$self")/jobs.sh")" sh "$self" --job "$bin" "$examples" "$work" ||
+    xargs -0 -n 1 -P "$parallel" sh "$self" --job "$bin" "$examples" "$work" ||
     status=1
 cat "$work"/results/*.log >&2 2>/dev/null || true
 if [ "$status" -ne 0 ] || [ "$(ls "$work"/results/*[0-9] | wc -l)" -ne "$(wc -l <"$work/jobs")" ]; then

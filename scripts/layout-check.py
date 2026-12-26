@@ -45,6 +45,8 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 
+from jobs import jobs
+
 MASU = str(Path(sys.argv[1]).resolve())
 # The least size of a label, and how far under it still counts: as in compile.rs.
 MIN_PT = 7.5 - 0.005
@@ -784,16 +786,6 @@ CHECKS = (
 DIVIDED = {"tables": 8, "keeping": 4, "pagination": 6, "balance": 3}
 
 
-def jobs():
-    if os.environ.get("MASU_JOBS"):
-        return max(1, int(os.environ["MASU_JOBS"]))
-    try:
-        gib = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // 2**30
-    except (AttributeError, ValueError, OSError):
-        gib = 8
-    return max(1, min(os.cpu_count() or 2, gib, 8))
-
-
 def run(task):
     """One check, or one share of it, in a directory of its own."""
     global share
@@ -821,7 +813,11 @@ def main():
         if not wanted or check.__name__ in wanted
         for number in range(DIVIDED.get(check.__name__, 1))
     ]
-    with ProcessPoolExecutor(max_workers=jobs()) as pool:
+    try:
+        parallel = jobs()
+    except ValueError as error:
+        sys.exit(str(error))
+    with ProcessPoolExecutor(max_workers=parallel) as pool:
         results = list(pool.map(run, tasks))
     for _, printed in results:
         print(printed, end="")
