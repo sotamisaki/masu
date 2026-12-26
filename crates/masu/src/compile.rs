@@ -239,7 +239,11 @@ fn typeset(
     files.insert("/config.typ".into(), Bytes::from_string(""));
     // One world for every pass: only the two settings below differ.
     let mut world = MemoryWorld::new(std::mem::take(&mut files), fonts, timestamp);
+    // How often the document was laid out, for `scripts/bench.py`.
+    let mut passes = Passes::default();
     let mut run = |spacer: u32, tail: usize| {
+        passes.all += 1;
+        passes.balancing += u32::from(spacer > 0);
         let config = format!("{config}#let balance = {spacer}pt\n#let tail-break = {tail}\n");
         world.set_file("/config.typ", Bytes::from_string(config));
         typst::compile::<typst_layout::PagedDocument>(&world)
@@ -274,6 +278,22 @@ fn typeset(
         fits
     });
     best
+}
+
+/// Layout passes of one `typeset`, reported on stderr when `MASU_TRACE` is set.
+/// It reads nothing back, so the pages are the same either way.
+#[derive(Default)]
+struct Passes {
+    all: u32,
+    balancing: u32,
+}
+
+impl Drop for Passes {
+    fn drop(&mut self) {
+        if std::env::var_os("MASU_TRACE").is_some() {
+            eprintln!("masu-trace: layouts={} balancing={}", self.all, self.balancing);
+        }
+    }
 }
 
 /// The largest number under `limit` that `fits`, taking 0 to fit, `limit` not

@@ -17,7 +17,7 @@ runs one part of it:
 | `test-scripts` | the scripts themselves: failed builds, job counts, CI scope |
 | `test-wrappers` | the Python and JavaScript packages against the build |
 | `test-all` | the same as `check.sh` |
-| `bench` | times the builds on this machine |
+| `bench` | times documents, builds and checks; `--full` adds builds from nothing, `--json FILE` keeps the figures |
 
 None of them needs a release build: the development build draws the same bytes.
 Set `MASU` to check another executable, and `MASU_JOBS` to choose how many
