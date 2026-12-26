@@ -54,6 +54,7 @@
   title-align: left,
   title-rule: "none", // "ruled", "top" or "bottom"; `title_rule` overrides it
   summary-style: "abstract", // "abstract", "summary" or "lead"
+  summary-below: 0.7, // between the label of an abstract or summary and its text
   title-below: 1.6, // between the title block and the text
   date-style: "long", // "long" or "iso"
   // Navigation: used only when the author says nothing
@@ -783,7 +784,7 @@
         } else {
           let summary = t.summary-style == "summary"
           set text(size: if summary { 1.04em } else { 0.94em })
-          block(below: size * 0.7, sticky: true, strong(if summary { labels.summary } else { labels.abstract }))
+          block(below: size * t.summary-below, sticky: true, strong(if summary { labels.summary } else { labels.abstract }))
           meta.abstract
         }
       })

@@ -23,6 +23,7 @@
     author-size: 1.05,
     title-align: center,
     title-below: 0.7,
+    summary-below: 0.875,
     heading-sizes: (1.24, 1.1, 1.0),
     heading-above: (2.2, 1.7, 1.4),
     heading-below: (1.15, 0.95, 0.8),
