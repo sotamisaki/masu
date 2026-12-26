@@ -55,6 +55,46 @@ article, preposition or conjunction, and a number parted from what it counts;
 a line starting with a preposition earns a little. They order the candidates
 and forbid none. Japanese titles keep the phrase rule.
 
+## Space around headings and equations
+
+The `academic` theme spaces neighbours by what they are to each other. The
+engine marks a heading that follows a heading, a block that follows one and the
+two sides of an equation; the theme turns a mark into space that takes the place
+of what either block asks for. Sizes are multiples of the body size.
+
+| Setting | Before → now |
+|---|---|
+| Above headings of levels 1, 2, 3 | 2.0, 1.6, 1.3 → 2.2, 1.7, 1.4 |
+| Below them | 0.9, 0.7, 0.6 → 1.15, 0.95, 0.8 |
+| A heading directly under a level 1, a deeper heading | the space above the lower one → 1.4, 1.15 |
+| Above and below an equation | 0.95, or less where a paragraph led into it → 1.2 |
+| Above and below an equation of several lines | the same → 1.35 |
+| Between equations that follow one another | 0.95 → 0.75 |
+| Lists | 0.95, unchanged |
+
+Gaps between the letters on the four papers, medians in points:
+
+| Gap | English, one column | English, two | Japanese, one | Japanese, two |
+|---|---|---|---|---|
+| Text to level 1 heading | 18.3 → 20.4 | 17.1 → 19.1 | 18.1 → 20.3 | 17.6 → 19.5 |
+| Level 1 to level 2 heading | 13.0 → 10.9 | 12.4 → 10.4 | 13.6 → 11.5 | 13.0 → 11.0 |
+| Level 1 heading to text | 8.8 → 11.4 | 8.4 → 10.9 | 6.9 → 9.6 | 6.7 → 9.2 |
+| Level 2 heading to text | 6.7 → 9.3 | 6.4 → 8.9 | 4.9 → 7.5 | 4.6 → 7.1 |
+| Text to equation | 6.4 → 10.0 | 6.7 → 9.7 | 10.6 → 11.6 | 9.3 → 11.3 |
+| Equation to text | 9.2 → 11.9 | 7.6 → 11.5 | 8.7 → 11.3 | 8.3 → 10.8 |
+
+Three settings were built from the four papers and compared with the earlier
+one. The narrower left equations close to the text that introduces them. The
+wider (headings 2.5 and 1.35, equations 1.45) parted equations from their
+sentence and added a fifth page to the English two-column paper. The one taken
+adds no page to three papers and a seventh to the Japanese one-column paper,
+whose sixth was full: its last appendix now starts the next page. The type was
+not tightened to take it back.
+
+The same values serve both languages and both layouts; no difference seen on the
+pages asked for separate ones. The other themes set none of these and are drawn
+as before.
+
 ## One serif family
 
 Everything the `academic` theme sets is in Libertinus Serif and Noto Serif JP:
@@ -133,6 +173,8 @@ that figure, less 0.005 pt for rounding: 7.49 pt is reported and 7.50 is not.
 | 10 pt or 11 pt body in one column | 10 pt lengthens the line in characters, 11 pt looks like a textbook |
 | English leading of 0.70 em | 0.66 em already gives a 14 pt pitch, looser than the 11 pt of conference styles |
 | Japanese leading of 0.85 em in one column | JLReq and jlreq point to the current, more open setting |
+| Heading space below of 1.05 / 0.85 / 0.7 em and equations at 1.1 em | equations still read as part of the line above |
+| Heading space of 2.5 / 1.35 em and equations at 1.45 em | a page more in English two columns, and equations parted from their sentence |
 | Tighter heading space (1.8/0.75, 1.5/0.6, 1.2/0.5 em) | compared on the English and Japanese papers: no page saved, and Japanese subheadings crowd their text |
 | Space between paragraphs, as NeurIPS and ICML | the indent is the older convention of journals and of Japanese text |
 | Shrinking equations below 70% | they stop being readable; the build reports them instead |

@@ -86,6 +86,16 @@ title block.
 ))
 ```
 
+A few tokens act on neighbours. Unset, as they are by default, nothing changes:
+
+- `heading-stack: (under a level 1, under a deeper one)`: the space between two
+  headings with nothing between them. Once set, a list, listing, table, figure
+  or equation right under a heading also starts `heading-below` under it.
+- `math-above`, `math-below`, `math-tall`, `math-run`: the space above and below
+  an equation, both sides of one set on several lines, and between equations
+  that follow one another. Set all four; without `math-above`, equations take
+  `display-spacing` as lists do.
+
 The full list with defaults is `default-tokens` in
 [`common.typ`](../crates/masu/themes/common.typ).
 

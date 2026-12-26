@@ -39,6 +39,12 @@ equation, and an equation of many lines breaks across pages. A table
 that is too wide is fitted step by step or reported (`table-cell-overflow`,
 `table-too-wide`) instead of running off the page.
 
+In `academic`, headings that follow one another are set closer than a heading
+after text, text starts further under its heading, and equations have more room
+than lists. A heading is no longer left at the foot of a page when the short
+last section under it is moved on. The condition of a LaTeX `cases` row is set
+apart from its value.
+
 `title_rule` (`none`, `ruled`, `top`, `bottom`) sets the title between rules in
 any theme.
 

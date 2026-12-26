@@ -811,6 +811,7 @@ fn compile_inner(request: &Request) -> Result<Output> {
         title: false,
         sections: Vec::new(),
         offset: 0,
+        heading: 0,
     };
     let abstract_content = match &abstract_parsed {
         Some(a) => {

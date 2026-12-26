@@ -11,6 +11,18 @@ keywords: [spacing, rhythm]
 
 ## A heading directly under a heading
 
+### And a third level under it
+
+#### Fourth, fifth and sixth levels
+
+##### Set at the size of the third
+
+###### And told apart by tone
+
+A paragraph after six headings in a row.
+
+## A heading that is long enough to be broken onto a second line, so that the space around a wrapped heading can be seen
+
 A paragraph after a heading. It is followed by a second paragraph.
 
 A second paragraph, which introduces a list:
@@ -68,6 +80,34 @@ a listing followed directly by a heading
 ```
 
 ## Heading after a listing
+
+- a list directly under a heading;
+- and its second item.
+
+## 見出しの直後の表
+
+| Key | Value |
+|:--|--:|
+| epsilon | 5 |
+
+## A figure under a heading: 図と見出し
+
+![The same box again.](box.svg){#fig:again width=90pt}
+
+## Quotation under a heading
+
+> A quotation that opens a section, with 日本語の語句 set among the English.
+
+## Note under a heading
+
+> [!NOTE]
+> A note that opens a section.
+
+## Code under a heading
+
+```text
+a listing that opens a section
+```
 
 Text with a footnote.[^one]
 

@@ -34,6 +34,16 @@
   indent: false, // first-line indent instead of space between paragraphs
   // With no space between paragraphs, equations and lists still need some.
   display-spacing: 0.95,
+  // Displayed equations, where they are to differ from that; none: as it is.
+  math-above: none, // also the other three below, once this one is set
+  math-below: none,
+  math-tall: none, // above and below an equation of several lines
+  math-run: none, // between equations that follow one another
+  // none: a heading keeps `heading-above` and `heading-below` whatever stands
+  // next to it. Otherwise (under a level 1 heading, under a deeper one): the
+  // space between two headings with nothing between them. What else follows a
+  // heading then starts `heading-below` under it, not at its own distance.
+  heading-stack: none,
   // Blocks
   code-size: 1.03, // of Typst's raw size, which is 0.8 of the body
   block-spacing: 1.3, // code, quotes and alerts
@@ -302,15 +312,17 @@
 // with them in one piece. A longer one would leave a hole before the group when
 // it moves on, so the equations only hold on to its first lines. How long it is
 // depends on the column, the type and what it holds, so it is set and counted.
-#let explained(onward: false, equations, explanation) = layout(area => {
+#let explained(onward: false, tall: false, equations, explanation) = layout(area => {
+  let gap = [#metadata(("below", int(tall)))<masu-gap>]
   let height(body) = measure(block(width: area.width, body)).height
   let one = height(par[x])
   let pitch = height(par[x #linebreak() x]) - one
   if height(explanation) > one + 2.5 * pitch {
     block(width: 100%, sticky: true, breakable: false, equations)
+    gap
     if onward { block(width: 100%, sticky: true, explanation) } else { explanation }
   } else {
-    keep-together(sticky: onward, { equations; explanation })
+    keep-together(sticky: onward, { equations; gap; explanation })
   }
 })
 
@@ -821,14 +833,22 @@
 #let short-tail() = context {
   let all = query(heading)
   if all.len() < 2 { return }
-  let (end, start) = (here().position(), all.last().location().position())
+  // Headings with nothing between them move as one, so the break goes before
+  // the first of them.
+  let first = all.len()
+  while first > 1 {
+    let between = selector(<masu-gap>).after(all.at(first - 2).location()).before(all.at(first - 1).location())
+    if not query(between).any(mark => mark.value.first() == "stack") { break }
+    first -= 1
+  }
+  let (end, start) = (here().position(), all.at(first - 1).location().position())
   let height = page.height - cfg.margin.top - cfg.margin.bottom
   let used = (end.y - cfg.margin.top) / height
   let left = (page.height - cfg.margin.bottom - start.y) / height
   // Only from the last column, so that no more than its foot is left empty.
   let last-column = cfg.columns == 1 or start.x > page.width * (1 - 1 / cfg.columns)
   if end.page == start.page + 1 and used < 0.2 and left < 0.45 and last-column [
-    #metadata(all.len()) <masu-short-tail>
+    #metadata(first) <masu-short-tail>
   ]
 }
 
@@ -1026,6 +1046,25 @@
   // apart; lists inside a list stay as close as its lines.
   let display = if t.indent { size * t.display-spacing } else { auto }
   show math.equation.where(block: true): set block(spacing: display)
+  show math.equation.where(block: true): set block(above: size * t.math-above) if t.math-above != none
+  show math.equation.where(block: true): set block(below: size * t.math-below) if t.math-above != none
+  // Weak space of its own takes the place of what either neighbour asks for.
+  show <masu-gap>: it => {
+    let (kind, value) = it.value
+    let amount = if kind == "stack" or kind == "under" {
+      if t.heading-stack == none { return it }
+      let level = calc.clamp(value - first-level, 0, 2)
+      if kind == "under" { t.heading-below.at(level) } else {
+        t.heading-stack.at(calc.clamp(value - first-level - 1, 0, 1))
+      }
+    } else {
+      if t.math-above == none { return it }
+      if kind == "run" { t.math-run } else if value == 1 { t.math-tall } else if kind == "above" {
+        t.math-above
+      } else { t.math-below }
+    }
+    v(size * amount, weak: true)
+  }
   show selector.or(list, enum): it => {
     show list: set block(spacing: leading)
     show enum: set block(spacing: leading)

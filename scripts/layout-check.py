@@ -10,6 +10,7 @@ those.
 Needs `pypdfium2`. The checks:
 - equations, figures and table notes stay with what they belong to;
 - tall tables, listings and derivations: nothing leaves the page;
+- spacing: headings, equations and the blocks under headings;
 - headers of crowded tables: no letter is set over another;
 - tables pushed down a page line by line: no row may vanish or be left alone;
 - two-column documents of growing length: balancing keeps the page count;
@@ -445,6 +446,55 @@ def headings(work):
             problems.append(f"wrapped heading does not hang, {theme}")
 
 
+def spacing(work):
+    """`academic`: headings bind to each other and to what follows, equations
+    stand apart from the text, and what opens a section stays near its heading."""
+    def baselines(markdown, *words):
+        page = build(work, markdown)[0]
+        return [boxes(page, word)[1] for word in words]
+
+    for offset in mine(range(20, 56)):
+        for name, block in (
+            ("text", "zqxbody\n"), ("a list", "- zqxbody\n"), ("an equation", "$$ a = b $$\n\nzqxbody\n"),
+            ("a listing", "```\nzqxbody\n```\n"),
+        ):
+            pages = pages_of(build(work, "x\\\n" * offset + f"x\n\n# Hone\n\n## Htwo\n\n{block}"))
+            together = [p for p in pages if "Hone" in p]
+            if not together or "Htwo" not in together[0] or not ("zqxbody" in together[0] or "=" in together[0]):
+                problems.append(f"headings left at the foot of a page before {name}, offset {offset}")
+    if share[0]:
+        return
+
+    first, second, third, body = baselines(
+        "Htext\n\n# Hone\n\n## Htwo\n\nHbody\n", "Htext", "Hone", "Htwo", "Hbody"
+    )
+    before, stacked, under = first - second, second - third, third - body
+    if not (before > stacked > under > 0 and before > stacked * 1.3):
+        problems.append(f"headings do not group: {before:.1f} above, {stacked:.1f} between, {under:.1f} below")
+    text, after = baselines("# Hone\n\nHtext\n\n## Htwo\n\nHbody\n", "Htext", "Htwo")
+    if not text - after > stacked + 4:
+        problems.append(f"a heading after text is as close as one after a heading: {text - after:.1f}")
+
+    top, formula, foot = baselines("Htext\n\n$$ E = M $$\n\nHbody\n", "Htext", "1)", "Hbody")
+    above, below = top - formula, formula - foot
+    if not (above > 17 and below > 17 and abs(above - below) < 3):
+        problems.append(f"space around an equation: {above:.1f} above, {below:.1f} below")
+    one, two = baselines("Htext\n\n$$ E = M $$\n\n$$ F = M $$\n\nHbody\n", "1)", "2)")
+    if not 10 < one - two < above - 2:
+        problems.append(f"equations of a run: {one - two:.1f} apart, {above:.1f} from the text")
+
+    _, paragraph = baselines("# Hone\n\nHbody\n", "Hone", "Hbody")
+    plain = _ - paragraph
+    for name, block in (
+        ("a list", "- Hbody\n"), ("a listing", "```\nHbody\n```\n"), ("a quotation", "> Hbody\n"),
+        ("a note", "> [!NOTE]\n> x\n"),
+    ):
+        head, start = baselines(f"# Hone\n\n{block}", "Hone", "Note" if name == "a note" else "Hbody")
+        # A listing has its own padding, within which its first line stands.
+        if head - start > plain + (14 if name == "a listing" else 6):
+            problems.append(f"{name} stands off its heading: {head - start:.1f}, text {plain:.1f}")
+
+
 def spanning(work):
     """A diagram too wide for a column is set across both."""
     chain = " --> ".join(f"N{i}[Step number {i}]" for i in range(6))
@@ -779,11 +829,11 @@ def widths(work):
 
 CHECKS = (
     tables, keeping, pagination, diagrams, fits, headers, balance, kinsoku, headings, spanning,
-    inside_the_page, titles, author_lines, small_type, typefaces, type_scale, widths, collisions, explanations, listings,
+    spacing, inside_the_page, titles, author_lines, small_type, typefaces, type_scale, widths, collisions, explanations, listings,
     samples,
 )
 # The checks long enough to be worth dividing: their cases do not depend on one another.
-DIVIDED = {"tables": 8, "keeping": 4, "pagination": 6, "balance": 3}
+DIVIDED = {"tables": 8, "keeping": 4, "pagination": 6, "balance": 3, "spacing": 4}
 
 
 def run(task):

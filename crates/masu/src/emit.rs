@@ -89,6 +89,32 @@ fn explains(block: Option<&Block>) -> bool {
         || ["\u{3053}\u{3053}\u{3067}", "\u{305f}\u{3060}\u{3057}"].iter().any(|w| text.starts_with(w))
 }
 
+/// Whether an equation is set on several lines, and wants more room around it.
+fn tall(block: &Block) -> bool {
+    matches!(block, Block::Equation { typst, .. } if typst.contains(" \\ "))
+}
+
+/// Says what two neighbouring blocks are to each other, where the space between
+/// them depends on it. A theme may turn the mark into that space; to any other
+/// theme it is nothing. `previous` and `next` are the depths of headings.
+fn gap(before: Option<&Block>, block: &Block, previous: usize, next: usize, out: &mut String) {
+    let mut mark = |kind: &str, value: usize| {
+        let _ = writeln!(out, "#metadata((\"{kind}\", {value}))<masu-gap>");
+    };
+    match (before, block) {
+        (Some(Block::Heading { .. }), Block::Heading { .. }) => mark("stack", next),
+        // A paragraph keeps the space the heading asks for by itself.
+        (Some(Block::Heading { .. }), Block::Paragraph(_)) => {}
+        (Some(Block::Heading { .. }), _) => mark("under", previous),
+        (Some(Block::Equation { .. }), Block::Equation { .. }) => mark("run", 0),
+        (Some(_), Block::Equation { .. }) => mark("above", usize::from(tall(block))),
+        (Some(last @ Block::Equation { .. }), _) if !matches!(block, Block::Heading { .. }) => {
+            mark("below", usize::from(tall(last)));
+        }
+        _ => {}
+    }
+}
+
 /// Whether an equation has so many lines that it may not fit on a page. Such a
 /// derivation is broken between lines instead of being kept whole.
 fn derivation(block: &Block) -> bool {
@@ -198,6 +224,8 @@ pub struct Emitter<'a> {
     pub sections: Vec<u8>,
     /// Levels the title takes above the first section.
     pub offset: usize,
+    /// The depth the last heading was written at.
+    pub heading: usize,
 }
 
 impl Emitter<'_> {
@@ -335,18 +363,40 @@ impl Emitter<'_> {
         self.offset + above + 1
     }
 
+    /// The space around the title of a document is the theme's own, so no mark
+    /// is made under it.
+    fn mark_gap(&self, before: Option<&Block>, block: &Block, out: &mut String) {
+        let title = self.offset == 1 && self.heading == 1;
+        if matches!(before, Some(Block::Heading { .. })) && title {
+            return;
+        }
+        let next = match block {
+            Block::Heading { level, .. } => self.depth_under(*level),
+            _ => 0,
+        };
+        gap(before, block, self.heading, next, out);
+    }
+
+    /// The depth a heading of this level would have here.
+    fn depth_under(&self, level: u8) -> usize {
+        self.offset + self.sections.iter().take_while(|&&outer| outer < level).count() + 1
+    }
+
     fn sequence(&mut self, blocks: &[Block], out: &mut String) {
         // The index of the paragraph that closes a group of equations.
         let mut closing = None;
         for (n, block) in blocks.iter().enumerate() {
-            // The explanation is the second argument, after the equations.
+            let before = n.checked_sub(1).map(|p| &blocks[p]);
+            // The explanation is the second argument, after the equations; the
+            // theme spaces the two apart itself.
             if closing == Some(n) {
                 out.push_str("][\n");
+            } else {
+                self.mark_gap(before, block, out);
             }
             match block {
                 Block::Paragraph(i) if closing != Some(n) && leads_in(i, blocks.get(n + 1)) => {
                     // Keeps the indent and the space above that it would have had.
-                    let before = n.checked_sub(1).map(|p| &blocks[p]);
                     let indented = matches!(before, Some(Block::Paragraph(_)));
                     let heading = matches!(before, Some(Block::Heading { .. }));
                     let _ = write!(out, "#lead-in(indented: {indented}, after-heading: {heading})[");
@@ -362,7 +412,8 @@ impl Emitter<'_> {
                         Block::Paragraph(i) => leads_in(i, blocks.get(end + 1)),
                         _ => false,
                     };
-                    let _ = writeln!(out, "#explained(onward: {onward})[");
+                    let tall = if tall(&blocks[end - 1]) { ", tall: true" } else { "" };
+                    let _ = writeln!(out, "#explained(onward: {onward}{tall})[");
                     self.block(block, out);
                     closing = Some(end);
                 }
@@ -394,6 +445,7 @@ impl Emitter<'_> {
                 let numbering = if *numbered { "" } else { ", numbering: none" };
                 let body = self.content(content);
                 let depth = self.outline_depth(*level);
+                self.heading = depth;
                 let _ = write!(out, "#before-heading();#heading(depth: {depth}{numbering}){body}");
                 if let Some(l) = label {
                     let _ = write!(out, " #label({})", string(l));
@@ -626,6 +678,7 @@ mod tests {
             title: false,
             sections: Vec::new(),
             offset: 0,
+            heading: 0,
         }
         .inlines(&list, &mut out);
         out
@@ -697,6 +750,7 @@ mod tests {
             title: false,
             sections: Vec::new(),
             offset: 0,
+            heading: 0,
         }
         .blocks(&blocks, &mut out);
         assert!(out.starts_with("#lead-in(indented: false, after-heading: false)["), "{out}");
@@ -720,6 +774,7 @@ mod tests {
             title: false,
             sections: Vec::new(),
             offset: 0,
+            heading: 0,
         }
         .blocks(blocks, &mut out);
         out
