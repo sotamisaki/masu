@@ -8,7 +8,7 @@ and AI agents alike.
 
 ![Pages made by Masu: a paper with math, a title between rules, a report and a specification](docs/assets/preview.png)
 
-> **Status: 0.1.0, not published yet.** There is no release or registry package.
+> **Status: not published yet.** There is no release or registry package.
 > Build from source as described under [Installation](#installation).
 
 **Contents:** [Features](#features) · [Samples](#samples) · [Installation](#installation) ·

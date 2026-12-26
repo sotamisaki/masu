@@ -51,6 +51,9 @@ any theme.
 ```` ```mermaid ```` blocks are drawn in-process by merman, with the document's
 fonts. The minimum Rust version is 1.95.
 
+A `v*` tag publishes to GitHub Releases, npm and PyPI, with checksums,
+provenance and attestations; see [docs/release.md](docs/release.md).
+
 Balancing the last page of a multi-column document takes fewer passes, and
 release packaging, the layout checks and the reproducibility check run their
 work side by side.

@@ -14,7 +14,7 @@ runs one part of it:
 | `test` | all Rust tests |
 | `test-layout [name]` | layout rules on finished PDFs, all or the named ones |
 | `test-repro` | every example built repeatedly, byte for byte |
-| `test-scripts` | the scripts themselves: failed builds, job counts, CI scope |
+| `test-scripts` | the scripts themselves: failed builds, job counts, CI scope, releases, versions |
 | `test-wrappers` | the Python and JavaScript packages against the build |
 | `test-all` | the same as `check.sh` |
 | `bench` | times documents, builds and checks; `--full` adds builds from nothing, `--json FILE` keeps the figures |
@@ -38,12 +38,20 @@ free memory, with the limits of a container counted (`scripts/jobs.py`).
 |---|---|---|---|
 | pull request | yes | unless it only touches what `scripts/ci-scope.py` lists | read |
 | push to `main` | yes | yes | read and written |
-| `v*` tag or manual run | yes | yes | none |
+| manual run | yes | yes, installed on all six | none |
+| `v*` tag (through `release.yml`) | yes | yes, installed on all six, then published | none |
 
 A pull request that changes only the engine, themes, tests, documentation or
 examples skips them; a file the script does not know does not. The Python and
 JavaScript packages are tested against the development build either way.
 
-Newer pushes to a pull request cancel the older run; runs of `main` and tags are
-never cancelled. Caches hold crates, built dependencies and fonts, never Masu's
+Newer pushes to a pull request cancel the older run; runs of `main` and releases
+are never cancelled. Caches hold crates, built dependencies and fonts, never Masu's
 own build output or a PDF.
+
+## Versions and releases
+
+The version is in `Cargo.toml`; change it with `python3 scripts/version.py set`,
+never by hand. Only a maintainer's `v*` tag publishes; see
+[docs/release.md](docs/release.md). `release.yml` alone may hold write
+permissions, and every action is pinned to a commit.

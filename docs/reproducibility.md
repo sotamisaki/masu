@@ -85,6 +85,6 @@ and a published PDF must equal the fresh one byte for byte.
 
 These were measured natively on macOS arm64 with the development build, which
 writes the same bytes as the release build for these documents. CI runs the same
-script on all six targets and fails if a hash differs between them; it has not
-yet run on this version of the layout. Measurements of the earlier layout under
+script on all six targets and fails if a hash differs between them; a release
+is built from nothing and publishes only after that comparison passes. Measurements of the earlier layout under
 Rosetta 2 and in Linux containers no longer apply and have not been repeated.

@@ -33,3 +33,7 @@ python3 scripts/package.py      # release archives, wheels, npm tarballs, SHA256
 python3 scripts/bundle.py       # portable AI bundle
 sh scripts/verify-packages.sh   # install them into clean directories and test
 ```
+
+Both packaging scripts package the executables they find; with `--require-all`,
+which CI and releases use, they fail unless every released target is there.
+How releases are published and verified is in [release](release.md).
