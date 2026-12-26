@@ -9,11 +9,14 @@ serif=$cjk/9b0f1436e455d902de067a2501422e5dc71ad16b/Serif/SubsetOTF/JP
 sans=$cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/SubsetOTF/JP
 ss=https://raw.githubusercontent.com/adobe-fonts/source-sans/3.052R/OTF
 
-# Retried because the host now and then answers 503. A file takes its name
+# The host now and then answers 503 for minutes, above all when several jobs ask
+# at once, so it is asked again for up to five minutes. A file takes its name
 # only once it has arrived whole.
 get() {
     [ -f "fonts/$1" ] && return
-    curl --proto '=https' -sSfL --retry 5 --retry-connrefused -o "fonts/$1.part" "$2/$1"
+    echo "fetching $1" >&2
+    curl --proto '=https' -sSfL --retry 8 --retry-max-time 300 --retry-connrefused \
+        -o "fonts/$1.part" "$2/$1" || { echo "could not fetch $2/$1" >&2; exit 1; }
     mv "fonts/$1.part" "fonts/$1"
 }
 get NotoSerifJP-Regular.otf "$serif"
